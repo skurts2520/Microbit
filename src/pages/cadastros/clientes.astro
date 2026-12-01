@@ -1,0 +1,126 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { listar, salvarCliente, excluirCliente, buscarCliente, ErroValidacao } from '../../lib/db';
+
+let erro = '';
+let valores: Record<string, string> = {};
+const editarId = Astro.url.searchParams.get('editar') ?? '';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const acao = String(f.get('acao'));
+  try {
+    if (acao === 'excluir') {
+      excluirCliente(String(f.get('id')));
+      return Astro.redirect(`/cadastros/clientes?ok=${encodeURIComponent('Cliente excluído.')}`);
+    }
+    const id = String(f.get('id') || '') || undefined;
+    const c = salvarCliente(f, id);
+    return Astro.redirect(`/cadastros/clientes?ok=${encodeURIComponent(id ? `Cliente ${c.nome} atualizado.` : `Cliente ${c.nome} cadastrado.`)}`);
+  } catch (e) {
+    if (!(e instanceof ErroValidacao)) throw e;
+    erro = e.message;
+    valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
+  }
+}
+
+const emEdicao = editarId ? buscarCliente(editarId) : undefined;
+const v = { ...(emEdicao ?? {}), ...valores } as Record<string, string>;
+const db = listar();
+const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
+const ok = Astro.url.searchParams.get('ok');
+const clientes = db.clientes
+  .filter((c) => !q || [c.nome, c.documento, c.telefone, c.email].some((x) => x.toLowerCase().includes(q)))
+  .sort((a, b) => a.nome.localeCompare(b.nome));
+const impPorCliente = (id: string) => db.impressoras.filter((i) => i.clienteId === id);
+const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.clienteId === id && a.status === 'aberto').length;
+---
+<Layout
+  titulo="Clientes"
+  descricao="Cadastro de clientes da Microbit: nome, CPF/CNPJ, telefone, e-mail e impressoras vinculadas."
+  migalhas={[{ nome: 'Cadastros', url: '/cadastros' }, { nome: 'Clientes', url: '/cadastros/clientes' }]}
+>
+  <div class="cabecalho">
+    <div><h1>Clientes</h1><p>Cadastre os clientes e veja as impressoras vinculadas a cada um.</p></div>
+    <form class="busca" method="get" role="search">
+      <input type="search" name="q" value={q} placeholder="Nome, CPF/CNPJ, telefone…" aria-label="Buscar clientes" />
+      <button class="btn">Buscar</button>
+    </form>
+  </div>
+
+  {ok && <p class="alerta ok" role="status">{ok}</p>}
+  {erro && <p class="alerta erro" role="alert">{erro}</p>}
+
+  <div class="layout-2">
+    <form method="post" class="cartao fixo" id="form">
+      <div class="cartao-cab"><h2>{emEdicao ? 'Editar cliente' : 'Novo cliente'}</h2>{emEdicao && <a href="/cadastros/clientes" class="btn btn-sm">Cancelar</a>}</div>
+      <div class="cartao-corpo grade-form">
+        <input type="hidden" name="id" value={emEdicao?.id ?? ''} />
+        <div class="campo inteiro">
+          <label for="nome">Nome / Razão social <span class="req">*</span></label>
+          <input id="nome" name="nome" required maxlength="160" value={v.nome ?? ''} />
+        </div>
+        <div class="campo">
+          <label for="documento">CPF / CNPJ</label>
+          <input id="documento" name="documento" maxlength="20" inputmode="numeric" value={v.documento ?? ''} placeholder="00.000.000/0000-00" />
+        </div>
+        <div class="campo">
+          <label for="telefone">Telefone <span class="req">*</span></label>
+          <input id="telefone" name="telefone" type="tel" required maxlength="30" value={v.telefone ?? ''} placeholder="(00) 00000-0000" />
+        </div>
+        <div class="campo inteiro">
+          <label for="email">E-mail</label>
+          <input id="email" name="email" type="email" maxlength="160" value={v.email ?? ''} />
+        </div>
+        <div class="campo inteiro">
+          <label for="endereco">Endereço</label>
+          <input id="endereco" name="endereco" maxlength="300" value={v.endereco ?? ''} placeholder="Rua, número, bairro, cidade" />
+        </div>
+        <div class="campo inteiro">
+          <label for="observacoes">Observações</label>
+          <textarea id="observacoes" name="observacoes" rows="3" maxlength="1000">{v.observacoes ?? ''}</textarea>
+        </div>
+        <div class="form-acoes"><button class="btn btn-primario" name="acao" value="salvar">{emEdicao ? 'Salvar alterações' : 'Cadastrar cliente'}</button></div>
+      </div>
+    </form>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>{clientes.length} cliente{clientes.length === 1 ? '' : 's'}</h2></div>
+      {clientes.length === 0 ? (
+        <div class="vazio"><strong>{q ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}</strong>Use o formulário ao lado.</div>
+      ) : (
+        <div class="tabela-wrap">
+          <table>
+            <thead><tr><th>Cliente</th><th>Contato</th><th>Impressoras (S/N)</th><th><span class="pular">Ações</span></th></tr></thead>
+            <tbody>
+              {clientes.map((c) => {
+                const imps = impPorCliente(c.id);
+                const ab = abertosPorCliente(c.id);
+                return (
+                  <tr>
+                    <td><strong>{c.nome}</strong><span class="sub">{c.documento || 'Sem documento'}{ab > 0 && <> · <span class="status aberto">{ab} aberto{ab > 1 ? 's' : ''}</span></>}</span></td>
+                    <td>{c.telefone}<span class="sub">{c.email}</span></td>
+                    <td>
+                      {imps.length === 0 ? <span class="muted">Nenhuma</span> : imps.map((i) => <span class="sub mono" title={`${i.marca} ${i.modelo}`}>{i.numeroSerie}</span>)}
+                      <a class="sub" href={`/cadastros/impressoras?cliente=${c.id}#vincular`}>+ Vincular</a>
+                    </td>
+                    <td>
+                      <div class="acoes">
+                        <a class="btn btn-sm" href={`/atendimentos/novo?cliente=${c.id}`}>Chamado</a>
+                        <a class="btn btn-sm" href={`/cadastros/clientes?editar=${c.id}#form`}>Editar</a>
+                        <form method="post" data-confirmar={`Excluir o cliente ${c.nome}?`}>
+                          <input type="hidden" name="id" value={c.id} />
+                          <button class="btn btn-sm btn-perigo" name="acao" value="excluir">Excluir</button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+</Layout>

@@ -1,0 +1,192 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import {
+  listar, salvarImpressora, excluirImpressora, buscarImpressora, vincularPorSerie, desvincularImpressora, ErroValidacao,
+} from '../../lib/db';
+import { chaveCurta } from '../../lib/format';
+
+let erro = '';
+let erroVinculo = '';
+let valores: Record<string, string> = {};
+const editarId = Astro.url.searchParams.get('editar') ?? '';
+const clienteParam = Astro.url.searchParams.get('cliente') ?? '';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const acao = String(f.get('acao'));
+  const ir = (msg: string) => Astro.redirect(`/cadastros/impressoras?ok=${encodeURIComponent(msg)}`);
+  valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
+  try {
+    if (acao === 'excluir') { excluirImpressora(String(f.get('id'))); return ir('Impressora excluída.'); }
+    if (acao === 'desvincular') { const i = desvincularImpressora(String(f.get('id'))); return ir(`Impressora ${i.numeroSerie} desvinculada do cliente.`); }
+    if (acao === 'vincular') {
+      const r = vincularPorSerie(String(f.get('serie') ?? ''), String(f.get('clienteVinculo') ?? ''));
+      const de = r.anterior && r.anterior.id !== r.cliente.id ? ` (transferida de ${r.anterior.nome})` : '';
+      return ir(`Impressora S/N ${r.imp.numeroSerie} vinculada a ${r.cliente.nome}${de}.`);
+    }
+    const id = String(f.get('id') || '') || undefined;
+    const i = salvarImpressora(f, id);
+    return ir(id ? `Impressora ${i.numeroSerie} atualizada.` : `Impressora ${i.numeroSerie} cadastrada.`);
+  } catch (e) {
+    if (!(e instanceof ErroValidacao)) throw e;
+    if (acao === 'vincular') erroVinculo = e.message; else erro = e.message;
+  }
+}
+
+const emEdicao = editarId ? buscarImpressora(editarId) : undefined;
+const v = { ...(emEdicao ?? {}), ...(valores.acao === 'salvar' ? valores : {}) } as Record<string, string>;
+const db = listar();
+const ok = Astro.url.searchParams.get('ok');
+const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
+const filtroCliente = Astro.url.searchParams.get('filtro') ?? '';
+const clientes = [...db.clientes].sort((a, b) => a.nome.localeCompare(b.nome));
+const nomeCliente = new Map(db.clientes.map((c) => [c.id, c.nome]));
+const impressoras = db.impressoras
+  .filter((i) => (filtroCliente === 'sem' ? !i.clienteId : !filtroCliente || i.clienteId === filtroCliente))
+  .filter((i) => !q || [i.numeroSerie, i.chavePrintwayy, i.marca, i.modelo, nomeCliente.get(i.clienteId) ?? ''].some((x) => x.toLowerCase().includes(q)))
+  .sort((a, b) => (nomeCliente.get(a.clienteId) ?? '~').localeCompare(nomeCliente.get(b.clienteId) ?? '~') || a.numeroSerie.localeCompare(b.numeroSerie));
+const semCliente = db.impressoras.filter((i) => !i.clienteId).length;
+const clienteVinc = valores.clienteVinculo ?? clienteParam;
+---
+<Layout
+  titulo="Impressoras"
+  descricao="Cadastro de impressoras da Microbit com número de série, chave PrintWayy e vínculo com o cliente pelo número de série."
+  migalhas={[{ nome: 'Cadastros', url: '/cadastros' }, { nome: 'Impressoras', url: '/cadastros/impressoras' }]}
+>
+  <div class="cabecalho">
+    <div><h1>Impressoras</h1><p>Número de série, chave do PrintWayy e a qual cliente cada impressora pertence.</p></div>
+    <form class="busca" method="get" role="search">
+      <input type="search" name="q" value={q} placeholder="S/N, chave PrintWayy, modelo, cliente…" aria-label="Buscar impressoras" />
+      <button class="btn">Buscar</button>
+    </form>
+  </div>
+
+  {ok && <p class="alerta ok" role="status">{ok}</p>}
+
+  <div class="layout-2">
+    <div class="fixo grid gap-5">
+      <!-- Vincular impressora a cliente pelo número de série -->
+      <form method="post" class="cartao" id="vincular">
+        <div class="cartao-cab"><h2>Vincular impressora a um cliente</h2></div>
+        <div class="cartao-corpo grid gap-4">
+          {erroVinculo && <p class="alerta erro m-0" role="alert">{erroVinculo}</p>}
+          <div class="campo">
+            <label for="serie">Número de série <span class="req">*</span></label>
+            <input id="serie" name="serie" class="mono" list="series" required autocomplete="off" value={valores.acao === 'vincular' ? valores.serie : ''} placeholder="Digite ou escolha o S/N" />
+            <datalist id="series">
+              {db.impressoras.map((i) => <option value={i.numeroSerie}>{i.marca} {i.modelo} — {nomeCliente.get(i.clienteId) ?? 'sem cliente'}</option>)}
+            </datalist>
+            <small id="serie-atual">Se a impressora já for de outro cliente, ela será transferida.</small>
+          </div>
+          <div class="campo">
+            <label for="clienteVinculo">Cliente <span class="req">*</span></label>
+            <select id="clienteVinculo" name="clienteVinculo" required>
+              <option value="">Selecione o cliente…</option>
+              {clientes.map((c) => <option value={c.id} selected={c.id === clienteVinc}>{c.nome}{c.documento ? ` — ${c.documento}` : ''}</option>)}
+            </select>
+          </div>
+          <div class="form-acoes"><button class="btn btn-primario" name="acao" value="vincular">Vincular ao cliente</button></div>
+        </div>
+      </form>
+
+      <!-- Cadastro / edição -->
+      <form method="post" class="cartao" id="form">
+        <div class="cartao-cab"><h2>{emEdicao ? 'Editar impressora' : 'Nova impressora'}</h2>{emEdicao && <a href="/cadastros/impressoras" class="btn btn-sm">Cancelar</a>}</div>
+        <div class="cartao-corpo grade-form">
+          {erro && <p class="alerta erro inteiro m-0" role="alert">{erro}</p>}
+          <input type="hidden" name="id" value={emEdicao?.id ?? ''} />
+          <div class="campo">
+            <label for="marca">Marca <span class="req">*</span></label>
+            <input id="marca" name="marca" required maxlength="80" list="marcas" value={v.marca ?? ''} />
+            <datalist id="marcas">{['Brother', 'Canon', 'Epson', 'HP', 'Kyocera', 'Lexmark', 'Ricoh', 'Samsung', 'Xerox'].map((m) => <option value={m} />)}</datalist>
+          </div>
+          <div class="campo">
+            <label for="modelo">Modelo <span class="req">*</span></label>
+            <input id="modelo" name="modelo" required maxlength="120" value={v.modelo ?? ''} />
+          </div>
+          <div class="campo inteiro">
+            <label for="numeroSerie">Número de série <span class="req">*</span></label>
+            <input id="numeroSerie" name="numeroSerie" class="mono uppercase placeholder:normal-case" required maxlength="80" value={v.numeroSerie ?? ''} placeholder="Ex.: VNB3K12345" />
+          </div>
+          <div class="campo inteiro">
+            <label for="chavePrintwayy">Chave PrintWayy</label>
+            <textarea id="chavePrintwayy" name="chavePrintwayy" class="mono" rows="3" maxlength="512" spellcheck="false" placeholder="Cole aqui a chave gerada pelo PrintWayy">{v.chavePrintwayy ?? ''}</textarea>
+            <small><span id="contador">0</span> caracteres · espaços e quebras de linha são removidos ao salvar.</small>
+          </div>
+          <div class="campo">
+            <label for="clienteId">Cliente</label>
+            <select id="clienteId" name="clienteId">
+              <option value="">Sem cliente (vincular depois)</option>
+              {clientes.map((c) => <option value={c.id} selected={c.id === (v.clienteId ?? clienteParam)}>{c.nome}</option>)}
+            </select>
+          </div>
+          <div class="campo">
+            <label for="localizacao">Localização / setor</label>
+            <input id="localizacao" name="localizacao" maxlength="160" value={v.localizacao ?? ''} placeholder="Ex.: Recepção, 2º andar" />
+          </div>
+          <div class="form-acoes"><button class="btn btn-primario" name="acao" value="salvar">{emEdicao ? 'Salvar alterações' : 'Cadastrar impressora'}</button></div>
+        </div>
+      </form>
+    </div>
+
+    <section class="cartao">
+      <div class="cartao-cab">
+        <h2>{impressoras.length} impressora{impressoras.length === 1 ? '' : 's'}</h2>
+        <form method="get" class="busca">
+          {q && <input type="hidden" name="q" value={q} />}
+          <select name="filtro" aria-label="Filtrar por cliente" onchange="this.form.submit()">
+            <option value="">Todos os clientes</option>
+            <option value="sem" selected={filtroCliente === 'sem'}>Sem cliente ({semCliente})</option>
+            {clientes.map((c) => <option value={c.id} selected={c.id === filtroCliente}>{c.nome}</option>)}
+          </select>
+        </form>
+      </div>
+      {impressoras.length === 0 ? (
+        <div class="vazio"><strong>Nenhuma impressora{q || filtroCliente ? ' encontrada' : ' cadastrada'}</strong>Cadastre pelo formulário ao lado.</div>
+      ) : (
+        <div class="tabela-wrap">
+          <table>
+            <thead><tr><th>Impressora</th><th>Nº de série</th><th>Chave PrintWayy</th><th>Cliente</th><th><span class="pular">Ações</span></th></tr></thead>
+            <tbody>
+              {impressoras.map((i) => (
+                <tr>
+                  <td><strong>{i.marca} {i.modelo}</strong><span class="sub">{i.localizacao || '—'}</span></td>
+                  <td><span class="chave"><code>{i.numeroSerie}</code><button type="button" data-copiar={i.numeroSerie}>Copiar</button></span></td>
+                  <td>
+                    {i.chavePrintwayy
+                      ? <span class="chave"><code title={i.chavePrintwayy}>{chaveCurta(i.chavePrintwayy)}</code><button type="button" data-copiar={i.chavePrintwayy}>Copiar</button></span>
+                      : <span class="muted">Não informada</span>}
+                  </td>
+                  <td>{i.clienteId ? nomeCliente.get(i.clienteId) : <span class="prio alta">Sem cliente</span>}</td>
+                  <td>
+                    <div class="acoes">
+                      <a class="btn btn-sm" href={`/cadastros/impressoras?editar=${i.id}#form`}>Editar</a>
+                      {i.clienteId && (
+                        <form method="post" data-confirmar={`Desvincular a impressora ${i.numeroSerie} do cliente?`}>
+                          <input type="hidden" name="id" value={i.id} />
+                          <button class="btn btn-sm" name="acao" value="desvincular">Desvincular</button>
+                        </form>
+                      )}
+                      <form method="post" data-confirmar={`Excluir a impressora ${i.numeroSerie}?`}>
+                        <input type="hidden" name="id" value={i.id} />
+                        <button class="btn btn-sm btn-perigo" name="acao" value="excluir">Excluir</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+
+  <script>
+    const chave = document.getElementById('chavePrintwayy') as HTMLTextAreaElement | null;
+    const contador = document.getElementById('contador');
+    const atualizar = () => { if (chave && contador) contador.textContent = String(chave.value.replace(/\s+/g, '').length); };
+    chave?.addEventListener('input', atualizar);
+    atualizar();
+  </script>
+</Layout>

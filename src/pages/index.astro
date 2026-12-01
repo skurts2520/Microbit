@@ -1,0 +1,134 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { listar } from '../lib/db';
+import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, iniciais } from '../lib/format';
+
+const db = listar();
+const status = Astro.url.searchParams.get('status') ?? 'abertos';
+const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
+const ok = Astro.url.searchParams.get('ok');
+
+const cli = new Map(db.clientes.map((c) => [c.id, c]));
+const tec = new Map(db.tecnicos.map((t) => [t.id, t]));
+const imp = new Map(db.impressoras.map((i) => [i.id, i]));
+
+const abertos = db.atendimentos.filter((a) => a.status === 'aberto');
+const fechados = db.atendimentos.filter((a) => a.status === 'fechado');
+const urgentes = abertos.filter((a) => a.prioridade === 'urgente' || a.prioridade === 'alta');
+
+const pesoPrio = { urgente: 0, alta: 1, media: 2, baixa: 3 } as const;
+let lista = status === 'fechados' ? fechados : status === 'todos' ? db.atendimentos : abertos;
+if (q) {
+  lista = lista.filter((a) => {
+    const i = imp.get(a.impressoraId);
+    return [numeroOS(a.numero), a.titulo, a.descricao, cli.get(a.clienteId)?.nome, tec.get(a.tecnicoId)?.nome, i?.numeroSerie, i?.modelo]
+      .filter(Boolean)
+      .some((v) => v!.toLowerCase().includes(q));
+  });
+}
+lista = [...lista].sort((a, b) =>
+  a.status !== b.status
+    ? a.status === 'aberto' ? -1 : 1
+    : a.status === 'aberto'
+      ? pesoPrio[a.prioridade] - pesoPrio[b.prioridade] || a.abertoEm.localeCompare(b.abertoEm)
+      : b.fechadoEm.localeCompare(a.fechadoEm),
+);
+
+const aba = (s: string) => `/?status=${s}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+---
+<Layout
+  titulo="Microbit"
+  descricao="Painel de chamados da Microbit: veja atendimentos técnicos abertos e fechados, prioridades, técnicos responsáveis e impressoras atendidas."
+>
+  <div class="cabecalho">
+    <div>
+      <h1>Chamados</h1>
+      <p>Acompanhe os atendimentos técnicos em aberto e os já resolvidos.</p>
+    </div>
+    <form class="busca" method="get" role="search">
+      <input type="hidden" name="status" value={status} />
+      <input type="search" name="q" value={q} placeholder="Buscar OS, cliente, nº de série…" aria-label="Buscar chamados" />
+      <button class="btn">Buscar</button>
+    </form>
+  </div>
+
+  {ok && <p class="alerta ok" role="status">{ok}</p>}
+
+  <section class="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Resumo">
+    <a href="/?status=abertos" class="cartao kpi abertos"><span>Em aberto</span><strong>{abertos.length}</strong></a>
+    <a href="/?status=fechados" class="cartao kpi fechados"><span>Fechados</span><strong>{fechados.length}</strong></a>
+    <div class="cartao kpi urgentes"><span>Alta / urgente em aberto</span><strong>{urgentes.length}</strong></div>
+    <a href="/cadastros/tecnicos" class="cartao kpi"><span>Técnicos ativos</span><strong>{db.tecnicos.filter((t) => t.ativo).length}</strong></a>
+  </section>
+
+  <section class="cartao">
+    <div class="cartao-cab">
+      <nav class="abas" aria-label="Filtrar por status">
+        <a href={aba('abertos')} class:list={{ ativo: status === 'abertos' }}>Abertos<em>{abertos.length}</em></a>
+        <a href={aba('fechados')} class:list={{ ativo: status === 'fechados' }}>Fechados<em>{fechados.length}</em></a>
+        <a href={aba('todos')} class:list={{ ativo: status === 'todos' }}>Todos<em>{db.atendimentos.length}</em></a>
+      </nav>
+      {q && <a class="btn btn-sm" href={`/?status=${status}`}>Limpar busca “{q}”</a>}
+    </div>
+
+    {lista.length === 0 ? (
+      <div class="vazio">
+        <strong>{q ? 'Nenhum chamado encontrado' : status === 'fechados' ? 'Nenhum chamado fechado ainda' : 'Nenhum chamado em aberto'}</strong>
+        {db.clientes.length === 0 ? 'Comece cadastrando um cliente e um técnico.' : 'Tudo em dia por aqui.'}
+        <div>
+          {db.clientes.length === 0
+            ? <a class="btn btn-primario" href="/cadastros/clientes">Cadastrar cliente</a>
+            : <a class="btn btn-primario" href="/atendimentos/novo">Abrir chamado</a>}
+        </div>
+      </div>
+    ) : (
+      <div class="tabela-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>OS</th>
+              <th>Chamado / Cliente</th>
+              <th class="hidden md:table-cell">Impressora</th>
+              <th class="hidden md:table-cell">Técnico</th>
+              <th>Status</th>
+              <th class="hidden md:table-cell">Tempo</th>
+              <th><span class="pular">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lista.map((a) => {
+              const c = cli.get(a.clienteId);
+              const t = tec.get(a.tecnicoId);
+              const i = imp.get(a.impressoraId);
+              return (
+                <tr>
+                  <td class="os">{numeroOS(a.numero)}</td>
+                  <td>
+                    <a class="titulo" href={`/atendimentos/${a.id}`}>{a.titulo}</a>
+                    <span class="sub">{c?.nome ?? 'Cliente removido'} · <span class:list={['prio', a.prioridade]}>{PRIORIDADE_ROTULO[a.prioridade]}</span></span>
+                  </td>
+                  <td class="hidden md:table-cell">
+                    {i ? <>{i.marca} {i.modelo}<span class="sub mono">S/N {i.numeroSerie}</span></> : <span class="muted">—</span>}
+                  </td>
+                  <td class="hidden md:table-cell">
+                    {t ? <span class="pessoa"><span class="avatar">{iniciais(t.nome)}</span>{t.nome}</span> : <span class="muted">A definir</span>}
+                  </td>
+                  <td><span class:list={['status', a.status]}>{a.status === 'aberto' ? 'Aberto' : 'Fechado'}</span></td>
+                  <td class="hidden md:table-cell">
+                    {a.status === 'aberto' ? tempoDecorrido(a.abertoEm) : `em ${tempoDecorrido(a.abertoEm, a.fechadoEm)}`}
+                    <span class="sub">{dataHora(a.status === 'aberto' ? a.abertoEm : a.fechadoEm)}</span>
+                  </td>
+                  <td>
+                    <a class:list={['btn btn-sm', a.status === 'aberto' && 'btn-sucesso']} href={`/atendimentos/${a.id}`}>
+                      {a.status === 'aberto' ? 'Atender' : 'Ver'}
+                    </a>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>

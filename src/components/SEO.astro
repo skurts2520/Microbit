@@ -1,0 +1,60 @@
+---
+import { EMPRESA } from '../config';
+import { montarSchema, type Migalha } from '../lib/schema';
+
+interface Props {
+  titulo: string;
+  descricao?: string;
+  migalhas?: Migalha[];
+  noindex?: boolean;
+  tipoPagina?: string;
+  schemaExtra?: Record<string, unknown>[];
+}
+
+const { titulo, descricao = EMPRESA.descricao, migalhas, noindex = false, tipoPagina, schemaExtra } = Astro.props;
+const site = Astro.site ?? new URL(Astro.url.origin);
+// Canonical sem parâmetros de filtro/busca
+const canonical = new URL(Astro.url.pathname.replace(/\/+$/, '') || '/', site).toString();
+const tituloCompleto = titulo === EMPRESA.nome ? `${EMPRESA.nome} — ${EMPRESA.slogan}` : `${titulo} | ${EMPRESA.nome}`;
+const ogImg = new URL(EMPRESA.ogImage, site).toString();
+const robots = noindex || !EMPRESA.indexar ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1';
+const schema = montarSchema({ site, url: canonical, titulo: tituloCompleto, descricao, migalhas, tipoPagina, extra: schemaExtra });
+---
+<title>{tituloCompleto}</title>
+<meta name="description" content={descricao} />
+<meta name="robots" content={robots} />
+<meta name="googlebot" content={robots} />
+<link rel="canonical" href={canonical} />
+<meta name="author" content={EMPRESA.nomeCompleto} />
+<meta name="application-name" content={EMPRESA.nome} />
+<meta name="format-detection" content="telephone=no" />
+<link rel="alternate" hreflang="pt-BR" href={canonical} />
+<link rel="alternate" hreflang="x-default" href={canonical} />
+
+<!-- Open Graph -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={EMPRESA.nome} />
+<meta property="og:locale" content={EMPRESA.locale} />
+<meta property="og:title" content={tituloCompleto} />
+<meta property="og:description" content={descricao} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={ogImg} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={`${EMPRESA.nome} — ${EMPRESA.slogan}`} />
+
+<!-- Twitter / X -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={tituloCompleto} />
+<meta name="twitter:description" content={descricao} />
+<meta name="twitter:image" content={ogImg} />
+{EMPRESA.twitter && <meta name="twitter:site" content={EMPRESA.twitter} />}
+
+<!-- Geo (SEO local) -->
+<meta name="geo.region" content={`${EMPRESA.endereco.pais}-${EMPRESA.endereco.estado}`} />
+<meta name="geo.placename" content={EMPRESA.endereco.cidade} />
+<meta name="geo.position" content={`${EMPRESA.geo.latitude};${EMPRESA.geo.longitude}`} />
+<meta name="ICBM" content={`${EMPRESA.geo.latitude}, ${EMPRESA.geo.longitude}`} />
+
+<!-- Schema.org JSON-LD -->
+<script type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />

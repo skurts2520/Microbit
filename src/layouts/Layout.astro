@@ -1,0 +1,136 @@
+---
+import SEO from '../components/SEO.astro';
+import '../styles/global.css';
+import { EMPRESA } from '../config';
+import type { Migalha } from '../lib/schema';
+
+interface Props {
+  titulo: string;
+  descricao?: string;
+  migalhas?: Migalha[];
+  noindex?: boolean;
+  tipoPagina?: string;
+  schemaExtra?: Record<string, unknown>[];
+}
+
+const props = Astro.props;
+const atual = Astro.url.pathname;
+const ativo = (href: string) => (href === '/' ? atual === '/' : atual.startsWith(href));
+
+const menu = [
+  { href: '/', rotulo: 'Início · Chamados', icone: 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10' },
+  { href: '/atendimentos/novo', rotulo: 'Abrir chamado', icone: 'M12 5v14M5 12h14' },
+];
+const cadastros = [
+  { href: '/cadastros/clientes', rotulo: 'Clientes', icone: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' },
+  { href: '/cadastros/tecnicos', rotulo: 'Técnicos', icone: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z' },
+  { href: '/cadastros/impressoras', rotulo: 'Impressoras', icone: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z' },
+];
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1b2b" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <SEO {...props} />
+  </head>
+  <body>
+    <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+    <div class="min-h-screen md:grid md:grid-cols-[260px_1fr]">
+      <aside class="lateral" id="menu" aria-label="Menu principal">
+        <a href="/" class="marca" aria-label={`${EMPRESA.nome} — início`}>
+          <img src="/logo.svg" alt="" width="36" height="36" />
+          <span><strong>{EMPRESA.nome}</strong><small>Central de atendimentos</small></span>
+        </a>
+        <nav>
+          <ul>
+            {menu.map((m) => (
+              <li>
+                <a href={m.href} class:list={['nav-link', { ativo: ativo(m.href) }]} aria-current={ativo(m.href) ? 'page' : undefined}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={m.icone} /></svg>{m.rotulo}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p class="grupo"><a href="/cadastros" class="no-underline hover:text-menta">Cadastros</a></p>
+          <ul>
+            {cadastros.map((m) => (
+              <li>
+                <a href={m.href} class:list={['nav-link', { ativo: ativo(m.href) }]} aria-current={ativo(m.href) ? 'page' : undefined}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={m.icone} /></svg>{m.rotulo}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <footer class="mt-auto grid gap-1 px-3 text-xs [&_a]:text-[#7f97ad] [&_a]:no-underline">
+          <a href={`tel:${EMPRESA.telefone.replace(/[^+\d]/g, '')}`}>{EMPRESA.telefoneExibicao}</a>
+          <span class="text-[#7f97ad]">{EMPRESA.endereco.rua} - {EMPRESA.endereco.cidade}/{EMPRESA.endereco.estado}</span>
+          <a href={`mailto:${EMPRESA.email}`}>{EMPRESA.email}</a>
+        </footer>
+      </aside>
+
+      <div class="flex min-w-0 flex-col">
+        <header class="topo">
+          <button class="menu-btn" aria-controls="menu" aria-expanded="false" aria-label="Abrir menu">
+            <span></span><span></span><span></span>
+          </button>
+          {props.migalhas && props.migalhas.length > 0 && (
+            <nav aria-label="Trilha de navegação" class="hidden md:block">
+              <ol class="m-0 flex list-none flex-wrap gap-1.5 p-0 text-sm text-tinta-3 [&_a]:no-underline [&_a:hover]:text-tinta [&>li+li]:before:mr-1.5 [&>li+li]:before:text-linha [&>li+li]:before:content-['/']">
+                <li><a href="/">Início</a></li>
+                {props.migalhas.map((m, i) => (
+                  <li>{i === props.migalhas!.length - 1 ? <span aria-current="page" class="font-semibold text-tinta">{m.nome}</span> : <a href={m.url}>{m.nome}</a>}</li>
+                ))}
+              </ol>
+            </nav>
+          )}
+          <a href="/atendimentos/novo" class="btn btn-primario ml-auto">+ Abrir chamado</a>
+        </header>
+        <main id="conteudo" class="w-full max-w-[1320px] flex-1 p-4.5 lg:p-9">
+          <slot />
+        </main>
+        <footer class="border-t border-linha px-4 py-4.5 text-xs text-tinta-3 lg:px-9">
+          © {new Date().getFullYear()} {EMPRESA.nomeCompleto} · {EMPRESA.endereco.rua} - {EMPRESA.endereco.cidade}/{EMPRESA.endereco.estado} · {EMPRESA.telefoneExibicao}
+        </footer>
+      </div>
+    </div>
+
+    <script>
+      const btn = document.querySelector<HTMLButtonElement>('.menu-btn');
+      const menu = document.getElementById('menu');
+      btn?.addEventListener('click', () => {
+        const aberto = menu?.classList.toggle('aberto');
+        btn.setAttribute('aria-expanded', String(!!aberto));
+      });
+      // Confirmação para ações destrutivas
+      document.addEventListener('submit', (e) => {
+        const f = e.target as HTMLFormElement;
+        const msg = f.dataset.confirmar;
+        if (msg && !confirm(msg)) e.preventDefault();
+      });
+      // Copiar chave PrintWayy / serial
+      document.addEventListener('click', async (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-copiar]');
+        if (!b) return;
+        try {
+          await navigator.clipboard.writeText(b.dataset.copiar || '');
+          const t = b.textContent;
+          b.textContent = 'Copiado!';
+          setTimeout(() => (b.textContent = t), 1400);
+        } catch {}
+      });
+    </script>
+  </body>
+</html>

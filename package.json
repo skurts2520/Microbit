@@ -1,0 +1,22 @@
+{
+  "name": "microbit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Microbit — sistema de atendimentos técnicos, clientes, técnicos e impressoras",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "start": "node ./dist/server/entry.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.15",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.14",
+    "tailwindcss": "^4.3.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

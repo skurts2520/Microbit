@@ -1,0 +1,20 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { listar } from '../../lib/db';
+const db = listar();
+const semCliente = db.impressoras.filter((i) => !i.clienteId).length;
+---
+<Layout
+  titulo="Cadastros"
+  descricao="Cadastros da Microbit: clientes, técnicos e impressoras com número de série e chave PrintWayy."
+  migalhas={[{ nome: 'Cadastros', url: '/cadastros' }]}
+>
+  <div class="cabecalho">
+    <div><h1>Cadastros</h1><p>Clientes, técnicos e impressoras usados nos chamados.</p></div>
+  </div>
+  <div class="grid gap-4 md:grid-cols-3">
+    <a href="/cadastros/clientes" class="cartao hub-item"><strong>{db.clientes.length}</strong><h2>Clientes</h2><p>Pessoas e empresas atendidas, com contato e endereço.</p></a>
+    <a href="/cadastros/tecnicos" class="cartao hub-item"><strong>{db.tecnicos.length}</strong><h2>Técnicos</h2><p>Quem executa os atendimentos e fecha os chamados.</p></a>
+    <a href="/cadastros/impressoras" class="cartao hub-item"><strong>{db.impressoras.length}</strong><h2>Impressoras</h2><p>Número de série, chave PrintWayy e vínculo com o cliente.{semCliente > 0 && ` ${semCliente} sem cliente.`}</p></a>
+  </div>
+</Layout>

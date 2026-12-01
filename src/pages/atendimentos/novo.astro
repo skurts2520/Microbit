@@ -1,0 +1,144 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { listar, criarAtendimento, ErroValidacao } from '../../lib/db';
+import { numeroOS } from '../../lib/format';
+
+let erro = '';
+let valores: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
+  try {
+    const a = criarAtendimento(f);
+    return Astro.redirect(`/atendimentos/${a.id}?ok=${encodeURIComponent(`Chamado ${numeroOS(a.numero)} aberto com sucesso.`)}`);
+  } catch (e) {
+    if (!(e instanceof ErroValidacao)) throw e;
+    erro = e.message;
+  }
+}
+
+const db = listar();
+const clienteInicial = valores.clienteId ?? Astro.url.searchParams.get('cliente') ?? '';
+const clientes = [...db.clientes].sort((a, b) => a.nome.localeCompare(b.nome));
+const tecnicos = db.tecnicos.filter((t) => t.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
+// Dados enviados ao navegador para filtrar impressoras e localizar pelo nº de série
+const impressoras = db.impressoras.map((i) => ({
+  id: i.id,
+  clienteId: i.clienteId,
+  serie: i.numeroSerie,
+  rotulo: `${i.marca} ${i.modelo} — S/N ${i.numeroSerie}${i.localizacao ? ` (${i.localizacao})` : ''}`,
+}));
+---
+<Layout
+  titulo="Abrir chamado"
+  descricao="Abra um chamado de assistência técnica na Microbit: informe o cliente, a impressora pelo número de série e a descrição do problema."
+  migalhas={[{ nome: 'Abrir chamado', url: '/atendimentos/novo' }]}
+>
+  <div class="cabecalho">
+    <div>
+      <h1>Abrir chamado</h1>
+      <p>Informe o cliente e descreva o problema. O técnico registra a solução depois, na tela do chamado.</p>
+    </div>
+  </div>
+
+  {erro && <p class="alerta erro" role="alert">{erro}</p>}
+
+  {clientes.length === 0 ? (
+    <div class="cartao vazio">
+      <strong>Nenhum cliente cadastrado</strong>
+      Para abrir um chamado, cadastre primeiro o cliente.
+      <div><a class="btn btn-primario" href="/cadastros/clientes">Cadastrar cliente</a></div>
+    </div>
+  ) : (
+    <form method="post" class="cartao cartao-corpo grade-form max-w-[860px]" id="form-chamado">
+      <div class="campo inteiro">
+        <label for="serie">Buscar pelo número de série da impressora</label>
+        <input id="serie" class="mono" list="lista-series" placeholder="Digite o S/N — o cliente e a impressora são preenchidos automaticamente" autocomplete="off" />
+        <datalist id="lista-series">
+          {impressoras.map((i) => <option value={i.serie}>{i.rotulo}</option>)}
+        </datalist>
+        <small id="serie-info">Opcional. Se a impressora não estiver vinculada a um cliente, vincule em Cadastros › Impressoras.</small>
+      </div>
+
+      <div class="campo">
+        <label for="clienteId">Cliente <span class="req">*</span></label>
+        <select id="clienteId" name="clienteId" required>
+          <option value="">Selecione o cliente…</option>
+          {clientes.map((c) => <option value={c.id} selected={c.id === clienteInicial}>{c.nome}{c.documento ? ` — ${c.documento}` : ''}</option>)}
+        </select>
+        <small><a href="/cadastros/clientes">+ Cadastrar novo cliente</a></small>
+      </div>
+
+      <div class="campo">
+        <label for="impressoraId">Impressora</label>
+        <select id="impressoraId" name="impressoraId" data-inicial={valores.impressoraId ?? ''}>
+          <option value="">Sem impressora / outro equipamento</option>
+        </select>
+        <small>Mostra apenas as impressoras vinculadas ao cliente.</small>
+      </div>
+
+      <div class="campo inteiro">
+        <label for="titulo">Assunto <span class="req">*</span></label>
+        <input id="titulo" name="titulo" required maxlength="160" value={valores.titulo ?? ''} placeholder="Ex.: Impressora atolando papel na bandeja 2" />
+      </div>
+
+      <div class="campo inteiro">
+        <label for="descricao">Descrição do problema <span class="req">*</span></label>
+        <textarea id="descricao" name="descricao" required maxlength="4000" rows="6" placeholder="O que está acontecendo, desde quando, mensagens de erro, contador de páginas…">{valores.descricao ?? ''}</textarea>
+      </div>
+
+      <div class="campo">
+        <label for="prioridade">Prioridade</label>
+        <select id="prioridade" name="prioridade">
+          {[['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta'], ['urgente', 'Urgente']].map(([v, r]) => (
+            <option value={v} selected={(valores.prioridade ?? 'media') === v}>{r}</option>
+          ))}
+        </select>
+      </div>
+
+      <div class="campo">
+        <label for="tecnicoId">Técnico responsável</label>
+        <select id="tecnicoId" name="tecnicoId">
+          <option value="">A definir</option>
+          {tecnicos.map((t) => <option value={t.id} selected={t.id === valores.tecnicoId}>{t.nome}{t.especialidade ? ` — ${t.especialidade}` : ''}</option>)}
+        </select>
+        {tecnicos.length === 0 && <small><a href="/cadastros/tecnicos">+ Cadastrar técnico</a></small>}
+      </div>
+
+      <div class="form-acoes">
+        <a href="/" class="btn">Cancelar</a>
+        <button class="btn btn-primario">Abrir chamado</button>
+      </div>
+    </form>
+  )}
+
+  <script is:inline define:vars={{ impressoras }}>
+    const selCli = document.getElementById('clienteId');
+    const selImp = document.getElementById('impressoraId');
+    const serie = document.getElementById('serie');
+    const info = document.getElementById('serie-info');
+    if (selCli && selImp) {
+      const preencher = (clienteId, escolhida) => {
+        selImp.length = 1;
+        impressoras.filter((i) => i.clienteId === clienteId).forEach((i) => {
+          const o = new Option(i.rotulo, i.id);
+          if (i.id === escolhida) o.selected = true;
+          selImp.add(o);
+        });
+      };
+      preencher(selCli.value, selImp.dataset.inicial);
+      selCli.addEventListener('change', () => preencher(selCli.value));
+      serie?.addEventListener('input', () => {
+        const sn = serie.value.replace(/\s+/g, '').toUpperCase();
+        const imp = impressoras.find((i) => i.serie.replace(/\s+/g, '').toUpperCase() === sn);
+        if (!sn) { info.textContent = 'Opcional.'; return; }
+        if (!imp) { info.textContent = 'Nenhuma impressora com esse número de série.'; return; }
+        if (!imp.clienteId) { info.textContent = 'Impressora encontrada, mas sem cliente vinculado. Vincule em Cadastros › Impressoras.'; return; }
+        selCli.value = imp.clienteId;
+        preencher(imp.clienteId, imp.id);
+        info.textContent = '✓ ' + imp.rotulo + ' — cliente selecionado.';
+      });
+    }
+  </script>
+</Layout>

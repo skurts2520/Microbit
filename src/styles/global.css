@@ -1,0 +1,167 @@
+@import 'tailwindcss';
+
+/* ---------- Tema Microbit (tokens do Tailwind) ---------- */
+@theme {
+  --font-sans: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+
+  --color-navy: #0b1b2b;
+  --color-navy-2: #12283d;
+  --color-navy-3: #1b3852;
+  --color-menta: #2ee6c5;
+  --color-menta-esc: #0f9e86;
+  --color-fundo: #f4f6f8;
+  --color-tinta: #13202d;
+  --color-tinta-2: #4b5c6d;
+  --color-tinta-3: #7f8e9c;
+  --color-linha: #e1e6eb;
+  --color-aberto: #e8890c;
+  --color-aberto-bg: #fff3e0;
+  --color-fechado: #138a5b;
+  --color-fechado-bg: #e3f6ee;
+  --color-urgente: #d93838;
+
+  --shadow-cartao: 0 1px 2px rgb(11 27 43 / 0.05), 0 4px 16px rgb(11 27 43 / 0.05);
+  --animate-pulso: pulso 1.8s infinite;
+  @keyframes pulso {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+}
+
+@layer base {
+  body { @apply bg-fundo font-sans text-[15px] leading-normal text-tinta antialiased; }
+  h1, h2, h3 { @apply m-0 leading-tight tracking-tight; }
+  h1 { @apply text-2xl font-extrabold lg:text-[2rem]; }
+  h2 { @apply text-lg font-bold; }
+  input, select, textarea {
+    @apply w-full rounded-[10px] border border-[#cdd5dd] bg-white px-3 py-2.5 transition
+      focus:border-menta-esc focus:ring-3 focus:ring-menta/25 focus:outline-none;
+  }
+  textarea { @apply min-h-28 resize-y; }
+}
+
+/* ---------- Componentes reutilizáveis ---------- */
+@layer components {
+  .pular { @apply absolute -left-[999px] focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2; }
+  .mono { @apply font-mono text-[0.85em]; }
+  .muted { @apply text-tinta-3; }
+
+  /* Menu lateral */
+  .lateral {
+    @apply fixed inset-y-0 left-0 z-20 flex w-[270px] -translate-x-full flex-col gap-6 bg-navy px-4 py-5 text-[#c9d6e2] transition-transform
+      md:sticky md:top-0 md:h-screen md:w-auto md:translate-x-0;
+  }
+  .lateral.aberto { @apply translate-x-0 shadow-[0_0_0_100vmax_rgb(11_27_43/0.45)]; }
+  .marca { @apply flex items-center gap-3 px-2 text-white no-underline; }
+  .marca strong { @apply block text-lg tracking-tight; }
+  .marca small { @apply block text-xs text-[#7f97ad]; }
+  .lateral ul { @apply m-0 grid list-none gap-0.5 p-0; }
+  .nav-link { @apply flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[0.93rem] font-semibold no-underline transition hover:bg-navy-2 hover:text-white; }
+  .nav-link.ativo { @apply bg-navy-3 text-white shadow-[inset_3px_0_0_var(--color-menta)]; }
+  .nav-link svg { @apply size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]; }
+  .grupo { @apply mx-3 mt-5 mb-2 text-[0.7rem] tracking-[0.12em] text-[#6c859b] uppercase; }
+
+  .topo { @apply sticky top-0 z-10 flex items-center gap-4 border-b border-linha bg-fundo/90 px-4 py-4 backdrop-blur lg:px-9; }
+  .menu-btn { @apply grid cursor-pointer gap-1 border-0 bg-transparent p-1.5 md:hidden; }
+  .menu-btn span { @apply h-0.5 w-[22px] rounded bg-tinta; }
+
+  .cabecalho { @apply mb-6 flex flex-wrap items-end justify-between gap-4; }
+  .cabecalho p { @apply mt-1.5 mb-0 text-tinta-2; }
+
+  /* Cartões */
+  .cartao { @apply rounded-xl border border-linha bg-white shadow-cartao; }
+  .cartao-corpo { @apply p-5.5; }
+  .cartao-cab { @apply flex flex-wrap items-center justify-between gap-3 border-b border-linha px-5.5 py-4; }
+
+  .kpi { @apply relative block overflow-hidden px-5 py-4.5 no-underline transition-transform after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-navy-3; }
+  a.kpi { @apply hover:-translate-y-0.5; }
+  .kpi span { @apply text-[0.82rem] font-semibold text-tinta-2; }
+  .kpi strong { @apply mt-1 block text-[2.1rem] font-extrabold tracking-tighter; }
+  .kpi.abertos { @apply after:bg-aberto; }
+  .kpi.fechados { @apply after:bg-fechado; }
+  .kpi.urgentes { @apply after:bg-urgente; }
+
+  /* Botões */
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-linha bg-white px-4 py-2 text-[0.88rem] font-bold whitespace-nowrap text-tinta no-underline transition
+      hover:border-tinta-3;
+  }
+  .btn-primario { @apply border-navy bg-navy text-white hover:border-navy-3 hover:bg-navy-3; }
+  .btn-sucesso { @apply border-fechado bg-fechado text-white hover:border-fechado hover:brightness-110; }
+  .btn-perigo { @apply text-urgente hover:border-urgente hover:bg-[#fdeeee]; }
+  .btn-sm { @apply rounded-lg px-2.5 py-1.5 text-[0.8rem]; }
+  .acoes { @apply flex flex-wrap gap-2; }
+  .acoes form { @apply m-0; }
+
+  /* Abas de status */
+  .abas { @apply inline-flex gap-0.5 rounded-[11px] bg-[#e8ecf0] p-1; }
+  .abas a { @apply rounded-lg px-3.5 py-1.5 text-[0.85rem] font-bold text-tinta-2 no-underline; }
+  .abas a.ativo { @apply bg-white text-tinta shadow-cartao; }
+  .abas a em { @apply ml-1 font-semibold text-tinta-3 not-italic; }
+
+  /* Selos */
+  .status { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.76rem] font-extrabold tracking-wide uppercase before:size-[7px] before:rounded-full before:bg-current; }
+  .status.aberto { @apply bg-aberto-bg text-aberto before:animate-pulso; }
+  .status.fechado { @apply bg-fechado-bg text-fechado; }
+  .prio { @apply rounded-md bg-[#eef1f4] px-2 py-0.5 text-xs font-bold text-tinta-2; }
+  .prio.alta { @apply bg-[#fff0e6] text-[#c25a00]; }
+  .prio.urgente { @apply bg-[#fdeaea] text-urgente; }
+
+  /* Tabelas */
+  .tabela-wrap { @apply overflow-x-auto; }
+  .tabela-wrap table { @apply w-full border-collapse text-sm; }
+  .tabela-wrap th { @apply border-b border-linha px-4 py-3 text-left text-[0.72rem] font-bold tracking-[0.08em] whitespace-nowrap text-tinta-3 uppercase; }
+  .tabela-wrap td { @apply border-b border-linha px-4 py-3.5 align-middle; }
+  .tabela-wrap tr:last-child td { @apply border-b-0; }
+  .tabela-wrap tbody tr { @apply hover:bg-[#fafbfc]; }
+  .sub { @apply block text-[0.8rem] text-tinta-3; }
+  a.titulo { @apply font-bold no-underline hover:text-menta-esc; }
+  .os { @apply font-mono text-[0.8rem] whitespace-nowrap text-tinta-2; }
+
+  .avatar { @apply inline-grid size-[30px] flex-none place-items-center rounded-full bg-navy-3 text-[0.72rem] font-extrabold text-white; }
+  .pessoa { @apply flex items-center gap-2.5; }
+
+  /* Chave PrintWayy / S/N com botão copiar */
+  .chave { @apply inline-flex max-w-full items-center gap-2 rounded-lg border border-linha bg-[#f0f4f7] py-[3px] pr-1 pl-2.5; }
+  .chave code { @apply truncate font-mono text-[0.78rem]; }
+  .chave button { @apply cursor-pointer rounded-md border-0 bg-white px-2 py-[3px] text-[0.72rem] font-bold text-tinta-2 hover:text-menta-esc; }
+
+  /* Formulários */
+  .grade-form { @apply grid grid-cols-1 gap-4 md:grid-cols-2; }
+  .inteiro { @apply col-span-full; }
+  .campo { @apply grid gap-1.5; }
+  .campo label { @apply text-[0.83rem] font-bold; }
+  .campo .req { @apply text-urgente; }
+  .campo small { @apply text-[0.78rem] text-tinta-3; }
+  .check { @apply flex items-center gap-2.5 font-semibold; }
+  .check input { @apply size-[18px] accent-navy; }
+  .form-acoes { @apply col-span-full mt-2 flex justify-end gap-2.5; }
+
+  .alerta { @apply mb-4.5 rounded-[10px] border px-4 py-3 text-sm font-semibold; }
+  .alerta.ok { @apply border-[#b6e5d0] bg-fechado-bg text-[#0c5e3e]; }
+  .alerta.erro { @apply border-[#f4c4c4] bg-[#fdeeee] text-[#9e1f1f]; }
+
+  .layout-2 { @apply grid items-start gap-5 xl:grid-cols-[minmax(320px,420px)_1fr]; }
+  .layout-2 > .fixo { @apply xl:sticky xl:top-[90px]; }
+
+  .busca { @apply flex gap-2; }
+  .busca input, .busca select { @apply min-w-0 px-3 py-2 md:min-w-[220px]; }
+
+  .vazio { @apply px-5 py-12 text-center text-tinta-3; }
+  .vazio strong { @apply mb-1 block text-[1.05rem] text-tinta; }
+  .vazio .btn { @apply mt-3.5; }
+
+  .detalhes { @apply m-0 grid grid-cols-1 gap-4.5; }
+  .detalhes dt { @apply text-[0.72rem] font-bold tracking-[0.08em] text-tinta-3 uppercase; }
+  .detalhes dd { @apply mt-1 mb-0 font-semibold break-words; }
+  .texto { @apply m-0 whitespace-pre-wrap text-tinta-2; }
+
+  .hub-item { @apply grid gap-2 p-6 no-underline transition hover:-translate-y-0.5 hover:border-menta-esc; }
+  .hub-item strong { @apply text-[2rem] font-extrabold; }
+  .hub-item p { @apply m-0 text-sm text-tinta-2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
