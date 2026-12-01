@@ -1,6 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
+// Camada de dados da Microbit — Cloudflare D1 (SQLite).
+// O banco é acessado pelo binding "DB" declarado em wrangler.jsonc.
+import { env } from 'cloudflare:workers';
+import schemaSql from '../../migrations/0001_inicial.sql?raw';
 
 // ---------- Tipos ----------
 export interface Cliente {
@@ -53,70 +54,102 @@ export interface Atendimento {
   fechadoEm: string;
 }
 
-interface Banco {
-  seqAtendimento: number;
+export interface Banco {
   clientes: Cliente[];
   tecnicos: Tecnico[];
   impressoras: Impressora[];
   atendimentos: Atendimento[];
 }
 
-// ---------- Armazenamento (arquivo JSON) ----------
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data')); // TODO: trocar por Cloudflare D1
-const DB_FILE = path.join(DATA_DIR, 'db.json');
-
-const vazio = (): Banco => ({ seqAtendimento: 0, clientes: [], tecnicos: [], impressoras: [], atendimentos: [] });
-
-function ler(): Banco {
-  try {
-    const raw = fs.readFileSync(DB_FILE, 'utf8');
-    return { ...vazio(), ...JSON.parse(raw) };
-  } catch {
-    return vazio();
-  }
-}
-
-function salvar(db: Banco) {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = `${DB_FILE}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
-    fs.renameSync(tmp, DB_FILE); // gravação atômica
-  } catch (e) {
-    console.error('Falha ao gravar dados:', e);
-    // Na Cloudflare não há disco permanente: é preciso ligar o banco D1
-    throw new ErroValidacao('Não foi possível salvar: o banco de dados ainda não está configurado neste servidor.');
-  }
-}
-
-function alterar<T>(fn: (db: Banco) => T): T {
-  const db = ler();
-  const r = fn(db);
-  salvar(db);
-  return r;
-}
-
-const novoId = () => crypto.randomUUID();
-const agora = () => new Date().toISOString();
-
 export class ErroValidacao extends Error {}
 
+// ---------- Conexão e criação automática das tabelas ----------
+type Linha = Record<string, any>;
+let pronto: Promise<void> | null = null;
+
+function banco(): D1Database {
+  const db = (env as { DB?: D1Database }).DB;
+  if (!db) throw new ErroValidacao('Banco de dados D1 não configurado: falta o binding "DB" no Worker.');
+  return db;
+}
+
+async function db(): Promise<D1Database> {
+  const d = banco();
+  if (!pronto) {
+    const comandos = schemaSql
+      .split(/;\s*$/m)
+      .map((s) => s.replace(/^\s*--.*$/gm, '').trim())
+      .filter(Boolean);
+    pronto = d
+      .batch(comandos.map((c) => d.prepare(c)))
+      .then(() => undefined)
+      .catch((e) => {
+        pronto = null;
+        throw e;
+      });
+  }
+  await pronto;
+  return d;
+}
+
+const todos = async (sql: string, ...p: unknown[]) => ((await (await db()).prepare(sql).bind(...p).all<Linha>()).results ?? []);
+const um = async (sql: string, ...p: unknown[]) => (await (await db()).prepare(sql).bind(...p).first<Linha>()) ?? undefined;
+const exec = async (sql: string, ...p: unknown[]) => (await db()).prepare(sql).bind(...p).run();
+
+// ---------- Conversão linha <-> objeto ----------
+const rCliente = (r: Linha): Cliente => ({
+  id: r.id, nome: r.nome, documento: r.documento, telefone: r.telefone, email: r.email,
+  endereco: r.endereco, observacoes: r.observacoes, criadoEm: r.criado_em,
+});
+const rTecnico = (r: Linha): Tecnico => ({
+  id: r.id, nome: r.nome, telefone: r.telefone, email: r.email, especialidade: r.especialidade,
+  ativo: !!r.ativo, criadoEm: r.criado_em,
+});
+const rImpressora = (r: Linha): Impressora => ({
+  id: r.id, clienteId: r.cliente_id, marca: r.marca, modelo: r.modelo, numeroSerie: r.numero_serie,
+  chavePrintwayy: r.chave_printwayy, localizacao: r.localizacao, criadoEm: r.criado_em,
+});
+const rAtendimento = (r: Linha): Atendimento => ({
+  id: r.id, numero: r.numero, clienteId: r.cliente_id, impressoraId: r.impressora_id, tecnicoId: r.tecnico_id,
+  titulo: r.titulo, descricao: r.descricao, prioridade: r.prioridade, status: r.status, solucao: r.solucao,
+  abertoEm: r.aberto_em, fechadoEm: r.fechado_em,
+});
+
+// ---------- Utilitários ----------
+const novoId = () => crypto.randomUUID();
+const agora = () => new Date().toISOString();
 const txt = (v: FormDataEntryValue | null, max = 500) => String(v ?? '').trim().slice(0, max);
 const obrig = (v: string, campo: string) => {
   if (!v) throw new ErroValidacao(`O campo "${campo}" é obrigatório.`);
   return v;
 };
 const norm = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+const emailOk = (e: string) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 // ---------- Leitura ----------
-export const listar = () => ler();
-export const buscarCliente = (id: string) => ler().clientes.find((c) => c.id === id);
-export const buscarTecnico = (id: string) => ler().tecnicos.find((t) => t.id === id);
-export const buscarImpressora = (id: string) => ler().impressoras.find((i) => i.id === id);
-export const buscarAtendimento = (id: string) => ler().atendimentos.find((a) => a.id === id);
+export async function listar(): Promise<Banco> {
+  const d = await db();
+  const [c, t, i, a] = await d.batch<Linha>([
+    d.prepare('SELECT * FROM clientes'),
+    d.prepare('SELECT * FROM tecnicos'),
+    d.prepare('SELECT * FROM impressoras'),
+    d.prepare('SELECT * FROM atendimentos'),
+  ]);
+  return {
+    clientes: (c!.results ?? []).map(rCliente),
+    tecnicos: (t!.results ?? []).map(rTecnico),
+    impressoras: (i!.results ?? []).map(rImpressora),
+    atendimentos: (a!.results ?? []).map(rAtendimento),
+  };
+}
+
+export const buscarCliente = async (id: string) => { const r = await um('SELECT * FROM clientes WHERE id = ?', id); return r && rCliente(r); };
+export const buscarTecnico = async (id: string) => { const r = await um('SELECT * FROM tecnicos WHERE id = ?', id); return r && rTecnico(r); };
+export const buscarImpressora = async (id: string) => { const r = await um('SELECT * FROM impressoras WHERE id = ?', id); return r && rImpressora(r); };
+export const buscarAtendimento = async (id: string) => { const r = await um('SELECT * FROM atendimentos WHERE id = ?', id); return r && rAtendimento(r); };
 
 // ---------- Clientes ----------
-export function salvarCliente(f: FormData, id?: string) {
+export async function salvarCliente(f: FormData, id?: string) {
   const dados = {
     nome: obrig(txt(f.get('nome'), 160), 'Nome / Razão social'),
     documento: txt(f.get('documento'), 20),
@@ -125,36 +158,38 @@ export function salvarCliente(f: FormData, id?: string) {
     endereco: txt(f.get('endereco'), 300),
     observacoes: txt(f.get('observacoes'), 1000),
   };
-  if (dados.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.email)) throw new ErroValidacao('E-mail inválido.');
-  return alterar((db) => {
-    if (dados.documento) {
-      const dup = db.clientes.find((c) => c.id !== id && norm(c.documento) === norm(dados.documento));
-      if (dup) throw new ErroValidacao(`Já existe um cliente com o CPF/CNPJ ${dados.documento} (${dup.nome}).`);
-    }
-    if (id) {
-      const c = db.clientes.find((x) => x.id === id);
-      if (!c) throw new ErroValidacao('Cliente não encontrado.');
-      Object.assign(c, dados);
-      return c;
-    }
-    const c: Cliente = { id: novoId(), criadoEm: agora(), ...dados };
-    db.clientes.push(c);
-    return c;
-  });
+  if (!emailOk(dados.email)) throw new ErroValidacao('E-mail inválido.');
+  const docNorm = norm(dados.documento);
+  if (docNorm) {
+    const dup = await um('SELECT nome FROM clientes WHERE documento_norm = ? AND id <> ?', docNorm, id ?? '');
+    if (dup) throw new ErroValidacao(`Já existe um cliente com o CPF/CNPJ ${dados.documento} (${dup.nome}).`);
+  }
+  if (id) {
+    const r = await exec(
+      'UPDATE clientes SET nome=?, documento=?, documento_norm=?, telefone=?, email=?, endereco=?, observacoes=? WHERE id=?',
+      dados.nome, dados.documento, docNorm, dados.telefone, dados.email, dados.endereco, dados.observacoes, id,
+    );
+    if (!r.meta.changes) throw new ErroValidacao('Cliente não encontrado.');
+    return (await buscarCliente(id))!;
+  }
+  const c: Cliente = { id: novoId(), criadoEm: agora(), ...dados };
+  await exec(
+    'INSERT INTO clientes (id, nome, documento, documento_norm, telefone, email, endereco, observacoes, criado_em) VALUES (?,?,?,?,?,?,?,?,?)',
+    c.id, c.nome, c.documento, docNorm, c.telefone, c.email, c.endereco, c.observacoes, c.criadoEm,
+  );
+  return c;
 }
 
-export function excluirCliente(id: string) {
-  alterar((db) => {
-    if (db.atendimentos.some((a) => a.clienteId === id))
-      throw new ErroValidacao('Este cliente possui atendimentos e não pode ser excluído.');
-    if (db.impressoras.some((i) => i.clienteId === id))
-      throw new ErroValidacao('Este cliente possui impressoras cadastradas. Exclua ou transfira as impressoras primeiro.');
-    db.clientes = db.clientes.filter((c) => c.id !== id);
-  });
+export async function excluirCliente(id: string) {
+  if (await um('SELECT 1 FROM atendimentos WHERE cliente_id = ? LIMIT 1', id))
+    throw new ErroValidacao('Este cliente possui chamados e não pode ser excluído.');
+  if (await um('SELECT 1 FROM impressoras WHERE cliente_id = ? LIMIT 1', id))
+    throw new ErroValidacao('Este cliente possui impressoras vinculadas. Desvincule ou transfira as impressoras primeiro.');
+  await exec('DELETE FROM clientes WHERE id = ?', id);
 }
 
 // ---------- Técnicos ----------
-export function salvarTecnico(f: FormData, id?: string) {
+export async function salvarTecnico(f: FormData, id?: string) {
   const dados = {
     nome: obrig(txt(f.get('nome'), 160), 'Nome'),
     telefone: obrig(txt(f.get('telefone'), 30), 'Telefone'),
@@ -162,30 +197,31 @@ export function salvarTecnico(f: FormData, id?: string) {
     especialidade: txt(f.get('especialidade'), 120),
     ativo: f.get('ativo') === 'on',
   };
-  if (dados.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.email)) throw new ErroValidacao('E-mail inválido.');
-  return alterar((db) => {
-    if (id) {
-      const t = db.tecnicos.find((x) => x.id === id);
-      if (!t) throw new ErroValidacao('Técnico não encontrado.');
-      Object.assign(t, dados);
-      return t;
-    }
-    const t: Tecnico = { id: novoId(), criadoEm: agora(), ...dados };
-    db.tecnicos.push(t);
-    return t;
-  });
+  if (!emailOk(dados.email)) throw new ErroValidacao('E-mail inválido.');
+  if (id) {
+    const r = await exec(
+      'UPDATE tecnicos SET nome=?, telefone=?, email=?, especialidade=?, ativo=? WHERE id=?',
+      dados.nome, dados.telefone, dados.email, dados.especialidade, dados.ativo ? 1 : 0, id,
+    );
+    if (!r.meta.changes) throw new ErroValidacao('Técnico não encontrado.');
+    return (await buscarTecnico(id))!;
+  }
+  const t: Tecnico = { id: novoId(), criadoEm: agora(), ...dados };
+  await exec(
+    'INSERT INTO tecnicos (id, nome, telefone, email, especialidade, ativo, criado_em) VALUES (?,?,?,?,?,?,?)',
+    t.id, t.nome, t.telefone, t.email, t.especialidade, t.ativo ? 1 : 0, t.criadoEm,
+  );
+  return t;
 }
 
-export function excluirTecnico(id: string) {
-  alterar((db) => {
-    if (db.atendimentos.some((a) => a.tecnicoId === id))
-      throw new ErroValidacao('Este técnico possui atendimentos. Desative-o em vez de excluir.');
-    db.tecnicos = db.tecnicos.filter((t) => t.id !== id);
-  });
+export async function excluirTecnico(id: string) {
+  if (await um('SELECT 1 FROM atendimentos WHERE tecnico_id = ? LIMIT 1', id))
+    throw new ErroValidacao('Este técnico possui chamados. Desative-o em vez de excluir.');
+  await exec('DELETE FROM tecnicos WHERE id = ?', id);
 }
 
 // ---------- Impressoras ----------
-export function salvarImpressora(f: FormData, id?: string) {
+export async function salvarImpressora(f: FormData, id?: string) {
   const dados = {
     clienteId: txt(f.get('clienteId'), 60), // opcional: pode ser vinculada depois pelo nº de série
     marca: obrig(txt(f.get('marca'), 80), 'Marca'),
@@ -196,68 +232,70 @@ export function salvarImpressora(f: FormData, id?: string) {
   };
   if (dados.chavePrintwayy && !/^[A-Za-z0-9\-_.:=+/]+$/.test(dados.chavePrintwayy))
     throw new ErroValidacao('A chave PrintWayy contém caracteres inválidos.');
-  return alterar((db) => {
-    if (dados.clienteId && !db.clientes.some((c) => c.id === dados.clienteId))
-      throw new ErroValidacao('Selecione um cliente válido.');
-    const dupSerie = db.impressoras.find((i) => i.id !== id && norm(i.numeroSerie) === norm(dados.numeroSerie));
-    if (dupSerie) throw new ErroValidacao(`O número de série ${dados.numeroSerie} já está cadastrado.`);
-    if (dados.chavePrintwayy) {
-      const dupChave = db.impressoras.find((i) => i.id !== id && i.chavePrintwayy === dados.chavePrintwayy);
-      if (dupChave) throw new ErroValidacao(`Esta chave PrintWayy já pertence à impressora ${dupChave.numeroSerie}.`);
-    }
-    if (id) {
-      const i = db.impressoras.find((x) => x.id === id);
-      if (!i) throw new ErroValidacao('Impressora não encontrada.');
-      Object.assign(i, dados);
-      return i;
-    }
-    const i: Impressora = { id: novoId(), criadoEm: agora(), ...dados };
-    db.impressoras.push(i);
-    return i;
-  });
+  if (dados.clienteId && !(await um('SELECT 1 FROM clientes WHERE id = ?', dados.clienteId)))
+    throw new ErroValidacao('Selecione um cliente válido.');
+  const sn = norm(dados.numeroSerie);
+  if (await um('SELECT 1 FROM impressoras WHERE serie_norm = ? AND id <> ?', sn, id ?? ''))
+    throw new ErroValidacao(`O número de série ${dados.numeroSerie} já está cadastrado.`);
+  if (dados.chavePrintwayy) {
+    const dup = await um('SELECT numero_serie FROM impressoras WHERE chave_printwayy = ? AND id <> ?', dados.chavePrintwayy, id ?? '');
+    if (dup) throw new ErroValidacao(`Esta chave PrintWayy já pertence à impressora ${dup.numero_serie}.`);
+  }
+  if (id) {
+    const r = await exec(
+      'UPDATE impressoras SET cliente_id=?, marca=?, modelo=?, numero_serie=?, serie_norm=?, chave_printwayy=?, localizacao=? WHERE id=?',
+      dados.clienteId, dados.marca, dados.modelo, dados.numeroSerie, sn, dados.chavePrintwayy, dados.localizacao, id,
+    );
+    if (!r.meta.changes) throw new ErroValidacao('Impressora não encontrada.');
+    return (await buscarImpressora(id))!;
+  }
+  const i: Impressora = { id: novoId(), criadoEm: agora(), ...dados };
+  await exec(
+    'INSERT INTO impressoras (id, cliente_id, marca, modelo, numero_serie, serie_norm, chave_printwayy, localizacao, criado_em) VALUES (?,?,?,?,?,?,?,?,?)',
+    i.id, i.clienteId, i.marca, i.modelo, i.numeroSerie, sn, i.chavePrintwayy, i.localizacao, i.criadoEm,
+  );
+  return i;
 }
 
 // Vincula (ou transfere) uma impressora a um cliente pelo número de série
-export function vincularPorSerie(serie: string, clienteId: string) {
+export async function vincularPorSerie(serie: string, clienteId: string) {
   const sn = norm(obrig(serie.trim(), 'Número de série'));
   obrig(clienteId, 'Cliente');
-  return alterar((db) => {
-    const cliente = db.clientes.find((c) => c.id === clienteId);
-    if (!cliente) throw new ErroValidacao('Selecione um cliente válido.');
-    const imp = db.impressoras.find((i) => norm(i.numeroSerie) === sn);
-    if (!imp)
-      throw new ErroValidacao(`Nenhuma impressora com o número de série ${sn}. Cadastre-a primeiro em "Nova impressora".`);
-    const anterior = db.clientes.find((c) => c.id === imp.clienteId);
-    if (imp.clienteId && db.atendimentos.some((a) => a.impressoraId === imp.id && a.status === 'aberto' && a.clienteId !== clienteId))
-      throw new ErroValidacao(`A impressora ${imp.numeroSerie} tem chamado aberto com ${anterior?.nome}. Feche-o antes de transferir.`);
-    imp.clienteId = clienteId;
-    return { imp, cliente, anterior };
-  });
+  const cRow = await um('SELECT * FROM clientes WHERE id = ?', clienteId);
+  if (!cRow) throw new ErroValidacao('Selecione um cliente válido.');
+  const iRow = await um('SELECT * FROM impressoras WHERE serie_norm = ?', sn);
+  if (!iRow) throw new ErroValidacao(`Nenhuma impressora com o número de série ${sn}. Cadastre-a primeiro em "Nova impressora".`);
+  const imp = rImpressora(iRow);
+  const cliente = rCliente(cRow);
+  const antRow = imp.clienteId ? await um('SELECT * FROM clientes WHERE id = ?', imp.clienteId) : undefined;
+  const anterior = antRow ? rCliente(antRow) : undefined;
+  if (imp.clienteId && imp.clienteId !== clienteId &&
+      (await um("SELECT 1 FROM atendimentos WHERE impressora_id = ? AND status = 'aberto' LIMIT 1", imp.id)))
+    throw new ErroValidacao(`A impressora ${imp.numeroSerie} tem chamado aberto com ${anterior?.nome}. Feche-o antes de transferir.`);
+  await exec('UPDATE impressoras SET cliente_id = ? WHERE id = ?', clienteId, imp.id);
+  imp.clienteId = clienteId;
+  return { imp, cliente, anterior };
 }
 
-export function desvincularImpressora(id: string) {
-  return alterar((db) => {
-    const imp = db.impressoras.find((i) => i.id === id);
-    if (!imp) throw new ErroValidacao('Impressora não encontrada.');
-    if (db.atendimentos.some((a) => a.impressoraId === id && a.status === 'aberto'))
-      throw new ErroValidacao('Esta impressora tem chamado aberto.');
-    imp.clienteId = '';
-    return imp;
-  });
+export async function desvincularImpressora(id: string) {
+  const imp = await buscarImpressora(id);
+  if (!imp) throw new ErroValidacao('Impressora não encontrada.');
+  if (await um("SELECT 1 FROM atendimentos WHERE impressora_id = ? AND status = 'aberto' LIMIT 1", id))
+    throw new ErroValidacao('Esta impressora tem chamado aberto.');
+  await exec("UPDATE impressoras SET cliente_id = '' WHERE id = ?", id);
+  return imp;
 }
 
-export function excluirImpressora(id: string) {
-  alterar((db) => {
-    if (db.atendimentos.some((a) => a.impressoraId === id && a.status === 'aberto'))
-      throw new ErroValidacao('Esta impressora tem atendimento em aberto.');
-    db.impressoras = db.impressoras.filter((i) => i.id !== id);
-  });
+export async function excluirImpressora(id: string) {
+  if (await um("SELECT 1 FROM atendimentos WHERE impressora_id = ? AND status = 'aberto' LIMIT 1", id))
+    throw new ErroValidacao('Esta impressora tem chamado aberto.');
+  await exec('DELETE FROM impressoras WHERE id = ?', id);
 }
 
-// ---------- Atendimentos ----------
+// ---------- Chamados (atendimentos) ----------
 const PRIORIDADES: Prioridade[] = ['baixa', 'media', 'alta', 'urgente'];
 
-export function criarAtendimento(f: FormData) {
+export async function criarAtendimento(f: FormData) {
   const prioridade = txt(f.get('prioridade'), 10) as Prioridade;
   const dados = {
     clienteId: obrig(txt(f.get('clienteId'), 60), 'Cliente'),
@@ -265,80 +303,57 @@ export function criarAtendimento(f: FormData) {
     tecnicoId: txt(f.get('tecnicoId'), 60), // pode ser definido depois
     titulo: obrig(txt(f.get('titulo'), 160), 'Assunto'),
     descricao: obrig(txt(f.get('descricao'), 4000), 'Descrição do problema'),
-    prioridade: PRIORIDADES.includes(prioridade) ? prioridade : 'media',
+    prioridade: PRIORIDADES.includes(prioridade) ? prioridade : ('media' as Prioridade),
   };
-  return alterar((db) => {
-    if (!db.clientes.some((c) => c.id === dados.clienteId)) throw new ErroValidacao('Selecione um cliente válido.');
-    if (dados.tecnicoId && !db.tecnicos.some((t) => t.id === dados.tecnicoId))
-      throw new ErroValidacao('Selecione um técnico válido.');
-    if (dados.impressoraId) {
-      const imp = db.impressoras.find((i) => i.id === dados.impressoraId);
-      if (!imp || imp.clienteId !== dados.clienteId)
-        throw new ErroValidacao('A impressora selecionada não pertence a este cliente.');
-    }
-    db.seqAtendimento += 1;
-    const a: Atendimento = {
-      id: novoId(),
-      numero: db.seqAtendimento,
-      status: 'aberto',
-      solucao: '',
-      abertoEm: agora(),
-      fechadoEm: '',
-      ...dados,
-    };
-    db.atendimentos.push(a);
-    return a;
-  });
+  if (!(await um('SELECT 1 FROM clientes WHERE id = ?', dados.clienteId))) throw new ErroValidacao('Selecione um cliente válido.');
+  if (dados.tecnicoId && !(await um('SELECT 1 FROM tecnicos WHERE id = ?', dados.tecnicoId)))
+    throw new ErroValidacao('Selecione um técnico válido.');
+  if (dados.impressoraId) {
+    const imp = await um('SELECT cliente_id FROM impressoras WHERE id = ?', dados.impressoraId);
+    if (!imp || imp.cliente_id !== dados.clienteId) throw new ErroValidacao('A impressora selecionada não pertence a este cliente.');
+  }
+  const id = novoId();
+  const abertoEm = agora();
+  // Número da OS sequencial, calculado dentro do próprio INSERT (seguro com vários usuários)
+  await exec(
+    `INSERT INTO atendimentos (id, numero, cliente_id, impressora_id, tecnico_id, titulo, descricao, prioridade, status, solucao, aberto_em, fechado_em)
+     VALUES (?, (SELECT COALESCE(MAX(numero), 0) + 1 FROM atendimentos), ?, ?, ?, ?, ?, ?, 'aberto', '', ?, '')`,
+    id, dados.clienteId, dados.impressoraId, dados.tecnicoId, dados.titulo, dados.descricao, dados.prioridade, abertoEm,
+  );
+  return (await buscarAtendimento(id))!;
 }
 
-export function atualizarAtendimento(id: string, f: FormData) {
+export async function atualizarAtendimento(id: string, f: FormData) {
   const prioridade = txt(f.get('prioridade'), 10) as Prioridade;
   const tecnicoId = txt(f.get('tecnicoId'), 60);
-  return alterar((db) => {
-    const a = db.atendimentos.find((x) => x.id === id);
-    if (!a) throw new ErroValidacao('Chamado não encontrado.');
-    if (tecnicoId) {
-      if (!db.tecnicos.some((t) => t.id === tecnicoId)) throw new ErroValidacao('Técnico inválido.');
-      a.tecnicoId = tecnicoId;
-    }
-    if (PRIORIDADES.includes(prioridade)) a.prioridade = prioridade;
-    return a;
-  });
+  const a = await buscarAtendimento(id);
+  if (!a) throw new ErroValidacao('Chamado não encontrado.');
+  if (tecnicoId && !(await um('SELECT 1 FROM tecnicos WHERE id = ?', tecnicoId))) throw new ErroValidacao('Técnico inválido.');
+  await exec(
+    'UPDATE atendimentos SET tecnico_id = ?, prioridade = ? WHERE id = ?',
+    tecnicoId || a.tecnicoId, PRIORIDADES.includes(prioridade) ? prioridade : a.prioridade, id,
+  );
 }
 
 // Relatório do técnico: o que foi feito para resolver. fechar=true encerra o chamado.
-export function registrarSolucao(id: string, f: FormData, fechar: boolean) {
+export async function registrarSolucao(id: string, f: FormData, fechar: boolean) {
   const solucao = txt(f.get('solucao'), 4000);
   const tecnicoId = txt(f.get('tecnicoId'), 60);
   if (fechar && !solucao) throw new ErroValidacao('Descreva o que foi feito para resolver antes de fechar o chamado.');
-  return alterar((db) => {
-    const a = db.atendimentos.find((x) => x.id === id);
-    if (!a) throw new ErroValidacao('Chamado não encontrado.');
-    if (tecnicoId) {
-      if (!db.tecnicos.some((t) => t.id === tecnicoId)) throw new ErroValidacao('Técnico inválido.');
-      a.tecnicoId = tecnicoId;
-    }
-    a.solucao = solucao;
-    if (fechar) {
-      a.status = 'fechado';
-      a.fechadoEm = agora();
-    }
-    return a;
-  });
+  const a = await buscarAtendimento(id);
+  if (!a) throw new ErroValidacao('Chamado não encontrado.');
+  if (tecnicoId && !(await um('SELECT 1 FROM tecnicos WHERE id = ?', tecnicoId))) throw new ErroValidacao('Técnico inválido.');
+  await exec(
+    'UPDATE atendimentos SET tecnico_id = ?, solucao = ?, status = ?, fechado_em = ? WHERE id = ?',
+    tecnicoId || a.tecnicoId, solucao, fechar ? 'fechado' : a.status, fechar ? agora() : a.fechadoEm, id,
+  );
 }
 
-export function reabrirAtendimento(id: string) {
-  return alterar((db) => {
-    const a = db.atendimentos.find((x) => x.id === id);
-    if (!a) throw new ErroValidacao('Chamado não encontrado.');
-    a.status = 'aberto';
-    a.fechadoEm = '';
-    return a;
-  });
+export async function reabrirAtendimento(id: string) {
+  const r = await exec("UPDATE atendimentos SET status = 'aberto', fechado_em = '' WHERE id = ?", id);
+  if (!r.meta.changes) throw new ErroValidacao('Chamado não encontrado.');
 }
 
-export function excluirAtendimento(id: string) {
-  alterar((db) => {
-    db.atendimentos = db.atendimentos.filter((a) => a.id !== id);
-  });
+export async function excluirAtendimento(id: string) {
+  await exec('DELETE FROM atendimentos WHERE id = ?', id);
 }

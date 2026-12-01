@@ -11,11 +11,11 @@ if (Astro.request.method === 'POST') {
   const acao = String(f.get('acao'));
   try {
     if (acao === 'excluir') {
-      excluirCliente(String(f.get('id')));
+      await excluirCliente(String(f.get('id')));
       return Astro.redirect(`/cadastros/clientes?ok=${encodeURIComponent('Cliente excluído.')}`);
     }
     const id = String(f.get('id') || '') || undefined;
-    const c = salvarCliente(f, id);
+    const c = await salvarCliente(f, id);
     return Astro.redirect(`/cadastros/clientes?ok=${encodeURIComponent(id ? `Cliente ${c.nome} atualizado.` : `Cliente ${c.nome} cadastrado.`)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
@@ -24,9 +24,9 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const emEdicao = editarId ? buscarCliente(editarId) : undefined;
+const emEdicao = editarId ? await buscarCliente(editarId) : undefined;
 const v = { ...(emEdicao ?? {}), ...valores } as Record<string, string>;
-const db = listar();
+const db = await listar();
 const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
 const ok = Astro.url.searchParams.get('ok');
 const clientes = db.clientes

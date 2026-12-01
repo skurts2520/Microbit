@@ -10,7 +10,7 @@ if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
   try {
-    const a = criarAtendimento(f);
+    const a = await criarAtendimento(f);
     return Astro.redirect(`/atendimentos/${a.id}?ok=${encodeURIComponent(`Chamado ${numeroOS(a.numero)} aberto com sucesso.`)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
@@ -18,7 +18,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const db = listar();
+const db = await listar();
 const clienteInicial = valores.clienteId ?? Astro.url.searchParams.get('cliente') ?? '';
 const clientes = [...db.clientes].sort((a, b) => a.nome.localeCompare(b.nome));
 const tecnicos = db.tecnicos.filter((t) => t.ativo).sort((a, b) => a.nome.localeCompare(b.nome));

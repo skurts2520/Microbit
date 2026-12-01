@@ -17,15 +17,15 @@ if (Astro.request.method === 'POST') {
   const ir = (msg: string) => Astro.redirect(`/cadastros/impressoras?ok=${encodeURIComponent(msg)}`);
   valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
   try {
-    if (acao === 'excluir') { excluirImpressora(String(f.get('id'))); return ir('Impressora excluída.'); }
-    if (acao === 'desvincular') { const i = desvincularImpressora(String(f.get('id'))); return ir(`Impressora ${i.numeroSerie} desvinculada do cliente.`); }
+    if (acao === 'excluir') { await excluirImpressora(String(f.get('id'))); return ir('Impressora excluída.'); }
+    if (acao === 'desvincular') { const i = await desvincularImpressora(String(f.get('id'))); return ir(`Impressora ${i.numeroSerie} desvinculada do cliente.`); }
     if (acao === 'vincular') {
-      const r = vincularPorSerie(String(f.get('serie') ?? ''), String(f.get('clienteVinculo') ?? ''));
+      const r = await vincularPorSerie(String(f.get('serie') ?? ''), String(f.get('clienteVinculo') ?? ''));
       const de = r.anterior && r.anterior.id !== r.cliente.id ? ` (transferida de ${r.anterior.nome})` : '';
       return ir(`Impressora S/N ${r.imp.numeroSerie} vinculada a ${r.cliente.nome}${de}.`);
     }
     const id = String(f.get('id') || '') || undefined;
-    const i = salvarImpressora(f, id);
+    const i = await salvarImpressora(f, id);
     return ir(id ? `Impressora ${i.numeroSerie} atualizada.` : `Impressora ${i.numeroSerie} cadastrada.`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
@@ -33,9 +33,9 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const emEdicao = editarId ? buscarImpressora(editarId) : undefined;
+const emEdicao = editarId ? await buscarImpressora(editarId) : undefined;
 const v = { ...(emEdicao ?? {}), ...(valores.acao === 'salvar' ? valores : {}) } as Record<string, string>;
-const db = listar();
+const db = await listar();
 const ok = Astro.url.searchParams.get('ok');
 const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
 const filtroCliente = Astro.url.searchParams.get('filtro') ?? '';

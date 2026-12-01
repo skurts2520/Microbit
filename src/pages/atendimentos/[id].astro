@@ -14,14 +14,14 @@ if (Astro.request.method === 'POST') {
   const acao = String(f.get('acao'));
   try {
     if (acao === 'excluir') {
-      excluirAtendimento(id);
+      await excluirAtendimento(id);
       return Astro.redirect(`/?ok=${encodeURIComponent('Chamado excluído.')}`);
     }
     let msg = '';
-    if (acao === 'salvar') { registrarSolucao(id, f, false); msg = 'Relatório do técnico salvo.'; }
-    if (acao === 'fechar') { registrarSolucao(id, f, true); msg = 'Chamado fechado com sucesso.'; }
-    if (acao === 'reabrir') { reabrirAtendimento(id); msg = 'Chamado reaberto.'; }
-    if (acao === 'dados') { atualizarAtendimento(id, f); msg = 'Chamado atualizado.'; }
+    if (acao === 'salvar') { await registrarSolucao(id, f, false); msg = 'Relatório do técnico salvo.'; }
+    if (acao === 'fechar') { await registrarSolucao(id, f, true); msg = 'Chamado fechado com sucesso.'; }
+    if (acao === 'reabrir') { await reabrirAtendimento(id); msg = 'Chamado reaberto.'; }
+    if (acao === 'dados') { await atualizarAtendimento(id, f); msg = 'Chamado atualizado.'; }
     return Astro.redirect(`/atendimentos/${id}?ok=${encodeURIComponent(msg)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
@@ -30,10 +30,10 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const a = buscarAtendimento(id);
+const a = await buscarAtendimento(id);
 if (!a) return new Response(null, { status: 404, statusText: 'Chamado não encontrado' });
 
-const db = listar();
+const db = await listar();
 const cliente = db.clientes.find((c) => c.id === a.clienteId);
 const tecnico = db.tecnicos.find((t) => t.id === a.tecnicoId);
 const imp = db.impressoras.find((i) => i.id === a.impressoraId);

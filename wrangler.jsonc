@@ -7,6 +7,16 @@
   "assets": {
     "binding": "ASSETS"
   },
+  // Banco de dados Cloudflare D1.
+  // No primeiro deploy a Cloudflare cria o banco "microbit-db" automaticamente.
+  // As tabelas são criadas pelo próprio sistema no primeiro acesso.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "microbit-db",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "enabled": true
   }

@@ -1,7 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { listar } from '../../lib/db';
-const db = listar();
+const db = await listar();
 const semCliente = db.impressoras.filter((i) => !i.clienteId).length;
 ---
 <Layout

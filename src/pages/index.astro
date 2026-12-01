@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import { listar } from '../lib/db';
 import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, iniciais } from '../lib/format';
 
-const db = listar();
+const db = await listar();
 const status = Astro.url.searchParams.get('status') ?? 'abertos';
 const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
 const ok = Astro.url.searchParams.get('ok');

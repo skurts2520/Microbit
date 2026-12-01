@@ -35,7 +35,17 @@ O projeto usa o adaptador `@astrojs/cloudflare` e o arquivo `wrangler.jsonc`.
 4. Depois do primeiro deploy, no Worker: **Settings > Variables and Secrets**, adicione `ADMIN_USER` e `ADMIN_PASSWORD` (tipo *Secret*) para exigir login no painel.
 5. **Save and Deploy**. Cada `git push` publica uma nova versão automaticamente.
 
-> ⚠️ **Banco de dados:** na Cloudflare não existe disco permanente. Enquanto o banco **Cloudflare D1** não for ligado, as páginas abrem mas salvar cadastros/chamados mostra o aviso "banco de dados ainda não está configurado". No PC (`npm run dev`) os dados são gravados em `data/db.json`.
+### Banco de dados (Cloudflare D1)
+
+Os dados ficam no **Cloudflare D1** (banco SQL), pelo binding `DB` declarado em `wrangler.jsonc`.
+
+- No primeiro deploy a Cloudflare **cria o banco `microbit-db` sozinha**, e o sistema **cria as tabelas no primeiro acesso**. Não é preciso rodar comandos.
+- Estrutura das tabelas: `migrations/0001_inicial.sql`.
+- Para ver ou consultar os dados: painel da Cloudflare > **Storage & Databases > D1** > `microbit-db`.
+- Backup: o D1 permite restaurar o banco em qualquer ponto dos últimos 7 dias (Time Travel) no plano gratuito.
+- Localmente (`npm run dev` / `npm run preview`) é usado um D1 simulado na pasta `.wrangler/`.
+
+Se o deploy avisar que não conseguiu criar o banco (falta de permissão do token), crie manualmente em **Storage & Databases > D1 > Create** com o nome `microbit-db` e, no Worker, em **Configurações > Associações > Adicionar associação > Banco de dados D1**, use o nome de variável `DB`.
 
 ## Configuração
 

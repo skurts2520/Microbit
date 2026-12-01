@@ -12,11 +12,11 @@ if (Astro.request.method === 'POST') {
   const acao = String(f.get('acao'));
   try {
     if (acao === 'excluir') {
-      excluirTecnico(String(f.get('id')));
+      await excluirTecnico(String(f.get('id')));
       return Astro.redirect(`/cadastros/tecnicos?ok=${encodeURIComponent('Técnico excluído.')}`);
     }
     const id = String(f.get('id') || '') || undefined;
-    const t = salvarTecnico(f, id);
+    const t = await salvarTecnico(f, id);
     return Astro.redirect(`/cadastros/tecnicos?ok=${encodeURIComponent(id ? `Técnico ${t.nome} atualizado.` : `Técnico ${t.nome} cadastrado.`)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
@@ -25,10 +25,10 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const emEdicao = editarId ? buscarTecnico(editarId) : undefined;
+const emEdicao = editarId ? await buscarTecnico(editarId) : undefined;
 const v = { ...(emEdicao ?? {}), ...valores } as Record<string, any>;
 const ativoMarcado = valores.nome !== undefined ? valores.ativo === 'on' : emEdicao ? emEdicao.ativo : true;
-const db = listar();
+const db = await listar();
 const ok = Astro.url.searchParams.get('ok');
 const tecnicos = [...db.tecnicos].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome));
 const contar = (id: string, s: string) => db.atendimentos.filter((a) => a.tecnicoId === id && a.status === s).length;
