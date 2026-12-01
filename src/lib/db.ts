@@ -62,7 +62,7 @@ interface Banco {
 }
 
 // ---------- Armazenamento (arquivo JSON) ----------
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data'));
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(process.cwd(), 'data')); // TODO: trocar por Cloudflare D1
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 const vazio = (): Banco => ({ seqAtendimento: 0, clientes: [], tecnicos: [], impressoras: [], atendimentos: [] });
@@ -77,10 +77,16 @@ function ler(): Banco {
 }
 
 function salvar(db: Banco) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${DB_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmp, DB_FILE); // gravação atômica
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${DB_FILE}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
+    fs.renameSync(tmp, DB_FILE); // gravação atômica
+  } catch (e) {
+    console.error('Falha ao gravar dados:', e);
+    // Na Cloudflare não há disco permanente: é preciso ligar o banco D1
+    throw new ErroValidacao('Não foi possível salvar: o banco de dados ainda não está configurado neste servidor.');
+  }
 }
 
 function alterar<T>(fn: (db: Banco) => T): T {

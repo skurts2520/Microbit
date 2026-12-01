@@ -3,20 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Microbit — sistema de atendimentos técnicos, clientes, técnicos e impressoras",
+  "description": "Microbit — sistema de chamados técnicos, clientes, técnicos e impressoras",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview",
-    "start": "node ./dist/server/entry.mjs"
+    "preview": "astro build && wrangler dev",
+    "deploy": "astro build && wrangler deploy"
   },
   "dependencies": {
-    "@astrojs/node": "^11.1.15",
+    "@astrojs/cloudflare": "^14.4.10",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.14",
     "tailwindcss": "^4.3.5"
   },
+  "devDependencies": {
+    "wrangler": "^4.168.0"
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

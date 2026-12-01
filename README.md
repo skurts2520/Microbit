@@ -1,6 +1,6 @@
 # Microbit — Central de Chamados
 
-Sistema web em **Astro + Tailwind CSS** para a Microbit controlar chamados técnicos, clientes, técnicos e impressoras (com número de série e chave PrintWayy).
+Sistema web em **Astro + Tailwind CSS**, publicado na **Cloudflare Workers**, para a Microbit controlar chamados técnicos, clientes, técnicos e impressoras (com número de série e chave PrintWayy).
 
 ## Páginas
 
@@ -14,32 +14,32 @@ Sistema web em **Astro + Tailwind CSS** para a Microbit controlar chamados técn
 | `/cadastros/tecnicos` | Cadastro de técnicos (ativo/inativo) |
 | `/cadastros/impressoras` | Cadastro de impressoras (marca, modelo, **nº de série**, **chave PrintWayy**) e **vincular impressora a um cliente pelo nº de série** |
 
-## Como rodar (Windows)
+## Como rodar no PC (Windows)
 
-Precisa do [Node.js 20+](https://nodejs.org).
+Precisa do [Node.js 22+](https://nodejs.org).
 
 ```bash
 cd E:\Microbit
 npm install
-npm run dev        # desenvolvimento: http://localhost:4321
+npm run dev        # http://localhost:4321
+npm run preview    # simula a Cloudflare localmente (http://localhost:8787)
 ```
 
-Produção:
+## Publicar na Cloudflare (Workers)
 
-```bash
-npm run build
-npm start          # sobe o servidor em http://localhost:4321
-```
+O projeto usa o adaptador `@astrojs/cloudflare` e o arquivo `wrangler.jsonc`.
 
-Os dados ficam em `data/db.json` (criado automaticamente). Faça backup desse arquivo.
+1. No painel da Cloudflare: **Compute > Workers & Pages > Create application > Import a repository**, escolha o repositório `microbit`.
+2. Build command: `npx astro build` · Deploy command: `npx wrangler deploy`
+3. Em **Build variables**: `SITE_URL` = endereço do site (ex.: `https://microbit.SEU-USUARIO.workers.dev` ou seu domínio).
+4. Depois do primeiro deploy, no Worker: **Settings > Variables and Secrets**, adicione `ADMIN_USER` e `ADMIN_PASSWORD` (tipo *Secret*) para exigir login no painel.
+5. **Save and Deploy**. Cada `git push` publica uma nova versão automaticamente.
+
+> ⚠️ **Banco de dados:** na Cloudflare não existe disco permanente. Enquanto o banco **Cloudflare D1** não for ligado, as páginas abrem mas salvar cadastros/chamados mostra o aviso "banco de dados ainda não está configurado". No PC (`npm run dev`) os dados são gravados em `data/db.json`.
 
 ## Configuração
 
-1. Edite **`src/config.ts`** com os dados reais da empresa (telefone, endereço, horário, serviços, redes sociais). Eles alimentam o SEO e o Schema.org.
-2. Copie `.env.example` para `.env` e ajuste:
-   - `SITE_URL` — domínio real (canonical, sitemap, Open Graph, Schema).
-   - `ADMIN_USER` / `ADMIN_PASSWORD` — ativa login no painel (recomendado se for publicar na internet).
-   - `DATA_DIR` — pasta do banco de dados.
+Edite **`src/config.ts`** com os dados da empresa (telefone, endereço, horário, serviços, redes sociais). Eles alimentam o SEO e o Schema.org.
 
 ## SEO e Schema
 
