@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { listar, salvarCliente, excluirCliente, buscarCliente, ErroValidacao } from '../../lib/db';
+import { chaveCurta } from '../../lib/format';
 
 let erro = '';
 let valores: Record<string, string> = {};
@@ -25,12 +26,16 @@ if (Astro.request.method === 'POST') {
 }
 
 const emEdicao = editarId ? await buscarCliente(editarId) : undefined;
-const v = { ...(emEdicao ?? {}), ...valores } as Record<string, string>;
+const v = { ...(emEdicao ?? {}), ...valores } as Record<string, any>;
+const monitorandoSel = valores.nome !== undefined ? valores.monitorando : emEdicao?.monitorando ? 'sim' : 'nao';
 const db = await listar();
 const q = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
 const ok = Astro.url.searchParams.get('ok');
+const filtroMon = Astro.url.searchParams.get('monitorando') ?? '';
+const totalMon = db.clientes.filter((c) => c.monitorando).length;
 const clientes = db.clientes
-  .filter((c) => !q || [c.nome, c.documento, c.telefone, c.email].some((x) => x.toLowerCase().includes(q)))
+  .filter((c) => (filtroMon === 'sim' ? c.monitorando : filtroMon === 'nao' ? !c.monitorando : true))
+  .filter((c) => !q || [c.nome, c.documento, c.telefone, c.email, c.chave].some((x) => x.toLowerCase().includes(q)))
   .sort((a, b) => a.nome.localeCompare(b.nome));
 const impPorCliente = (id: string) => db.impressoras.filter((i) => i.clienteId === id);
 const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.clienteId === id && a.status === 'aberto').length;
@@ -43,7 +48,7 @@ const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.client
   <div class="cabecalho">
     <div><h1>Clientes</h1><p>Cadastre os clientes e veja as impressoras vinculadas a cada um.</p></div>
     <form class="busca" method="get" role="search">
-      <input type="search" name="q" value={q} placeholder="Nome, CPF/CNPJ, telefone…" aria-label="Buscar clientes" />
+      <input type="search" name="q" value={q} placeholder="Nome, CPF/CNPJ, telefone, chave…" aria-label="Buscar clientes" />
       <button class="btn">Buscar</button>
     </form>
   </div>
@@ -69,6 +74,19 @@ const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.client
           <input id="telefone" name="telefone" type="tel" required maxlength="30" value={v.telefone ?? ''} placeholder="(00) 00000-0000" />
         </div>
         <div class="campo inteiro">
+          <label for="chave">Chave do cliente</label>
+          <textarea id="chave" name="chave" rows="2" class="mono min-h-0 resize-none uppercase placeholder:normal-case" maxlength="120" spellcheck="false" autocomplete="off"
+            placeholder="48-3D-31-3E-1D-44-94-A2-D1-52-91-12-AC-5A-E1-8B-12-0D-BE-0B">{v.chave ?? ''}</textarea>
+          <small id="chave-info">20 pares hexadecimais. Pode colar com ou sem hífens que o sistema formata.</small>
+        </div>
+        <div class="campo">
+          <label for="monitorando">Monitorando</label>
+          <select id="monitorando" name="monitorando">
+            <option value="sim" selected={monitorandoSel === 'sim'}>Sim</option>
+            <option value="nao" selected={monitorandoSel !== 'sim'}>Não</option>
+          </select>
+        </div>
+        <div class="campo">
           <label for="email">E-mail</label>
           <input id="email" name="email" type="email" maxlength="160" value={v.email ?? ''} />
         </div>
@@ -85,13 +103,20 @@ const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.client
     </form>
 
     <section class="cartao">
-      <div class="cartao-cab"><h2>{clientes.length} cliente{clientes.length === 1 ? '' : 's'}</h2></div>
+      <div class="cartao-cab">
+        <h2>{clientes.length} cliente{clientes.length === 1 ? '' : 's'}</h2>
+        <nav class="abas" aria-label="Filtrar por monitoramento">
+          <a href={`/cadastros/clientes${q ? `?q=${encodeURIComponent(q)}` : ''}`} class:list={{ ativo: !filtroMon }}>Todos<em>{db.clientes.length}</em></a>
+          <a href={`/cadastros/clientes?monitorando=sim${q ? `&q=${encodeURIComponent(q)}` : ''}`} class:list={{ ativo: filtroMon === 'sim' }}>Monitorando<em>{totalMon}</em></a>
+          <a href={`/cadastros/clientes?monitorando=nao${q ? `&q=${encodeURIComponent(q)}` : ''}`} class:list={{ ativo: filtroMon === 'nao' }}>Não monitorados<em>{db.clientes.length - totalMon}</em></a>
+        </nav>
+      </div>
       {clientes.length === 0 ? (
         <div class="vazio"><strong>{q ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}</strong>Use o formulário ao lado.</div>
       ) : (
         <div class="tabela-wrap">
           <table>
-            <thead><tr><th>Cliente</th><th>Contato</th><th>Impressoras (S/N)</th><th><span class="pular">Ações</span></th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Monitorando</th><th>Contato</th><th>Impressoras (S/N)</th><th><span class="pular">Ações</span></th></tr></thead>
             <tbody>
               {clientes.map((c) => {
                 const imps = impPorCliente(c.id);
@@ -99,6 +124,10 @@ const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.client
                 return (
                   <tr>
                     <td><strong>{c.nome}</strong><span class="sub">{c.documento || 'Sem documento'}{ab > 0 && <> · <span class="status aberto">{ab} aberto{ab > 1 ? 's' : ''}</span></>}</span></td>
+                    <td>
+                      <span class:list={['status', c.monitorando ? 'fechado' : 'neutro']}>{c.monitorando ? 'Sim' : 'Não'}</span>
+                      {c.chave && <span class="chave mt-1.5"><code title={c.chave}>{chaveCurta(c.chave)}</code><button type="button" data-copiar={c.chave}>Copiar</button></span>}
+                    </td>
                     <td>{c.telefone}<span class="sub">{c.email}</span></td>
                     <td>
                       {imps.length === 0 ? <span class="muted">Nenhuma</span> : imps.map((i) => <span class="sub mono" title={`${i.marca} ${i.modelo}`}>{i.numeroSerie}</span>)}
@@ -123,4 +152,16 @@ const abertosPorCliente = (id: string) => db.atendimentos.filter((a) => a.client
       )}
     </section>
   </div>
+  <script>
+    // Formata a chave enquanto digita/cola: 483D31... -> 48-3D-31-...
+    const campo = document.getElementById('chave') as HTMLTextAreaElement | null;
+    const info = document.getElementById('chave-info');
+    campo?.addEventListener('input', () => {
+      const hex = campo.value.replace(/[^0-9a-fA-F]/g, '').toUpperCase().slice(0, 40);
+      campo.value = (hex.match(/.{1,2}/g) ?? []).join('-');
+      if (info) info.textContent = hex.length === 40 || hex.length === 0
+        ? '20 pares hexadecimais. Pode colar com ou sem hífens que o sistema formata.'
+        : `${Math.floor(hex.length / 2)} de 20 pares`;
+    });
+  </script>
 </Layout>

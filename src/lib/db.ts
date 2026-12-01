@@ -2,6 +2,7 @@
 // O banco é acessado pelo binding "DB" declarado em wrangler.jsonc.
 import { env } from 'cloudflare:workers';
 import schemaSql from '../../migrations/0001_inicial.sql?raw';
+import migracao0002 from '../../migrations/0002_cliente_chave_monitorando.sql?raw';
 
 // ---------- Tipos ----------
 export interface Cliente {
@@ -12,6 +13,8 @@ export interface Cliente {
   email: string;
   endereco: string;
   observacoes: string;
+  chave: string; // 20 pares hexadecimais: 48-3D-31-...-0B
+  monitorando: boolean;
   criadoEm: string;
 }
 
@@ -73,20 +76,31 @@ function banco(): D1Database {
   return db;
 }
 
+const comandosSql = (sql: string) =>
+  sql
+    .split(/;\s*$/m)
+    .map((s) => s.replace(/^\s*--.*$/gm, '').trim())
+    .filter(Boolean);
+
+// Cria as tabelas e aplica alterações novas no banco existente, sem perder dados
+async function preparar(d: D1Database) {
+  await d.batch(comandosSql(schemaSql).map((c) => d.prepare(c)));
+  for (const c of comandosSql(migracao0002)) {
+    try {
+      await d.prepare(c).run();
+    } catch (e) {
+      if (!/duplicate column/i.test(String((e as Error)?.message ?? e))) throw e; // coluna já existe
+    }
+  }
+}
+
 async function db(): Promise<D1Database> {
   const d = banco();
   if (!pronto) {
-    const comandos = schemaSql
-      .split(/;\s*$/m)
-      .map((s) => s.replace(/^\s*--.*$/gm, '').trim())
-      .filter(Boolean);
-    pronto = d
-      .batch(comandos.map((c) => d.prepare(c)))
-      .then(() => undefined)
-      .catch((e) => {
-        pronto = null;
-        throw e;
-      });
+    pronto = preparar(d).catch((e) => {
+      pronto = null;
+      throw e;
+    });
   }
   await pronto;
   return d;
@@ -99,7 +113,8 @@ const exec = async (sql: string, ...p: unknown[]) => (await db()).prepare(sql).b
 // ---------- Conversão linha <-> objeto ----------
 const rCliente = (r: Linha): Cliente => ({
   id: r.id, nome: r.nome, documento: r.documento, telefone: r.telefone, email: r.email,
-  endereco: r.endereco, observacoes: r.observacoes, criadoEm: r.criado_em,
+  endereco: r.endereco, observacoes: r.observacoes, chave: r.chave ?? '', monitorando: !!r.monitorando,
+  criadoEm: r.criado_em,
 });
 const rTecnico = (r: Linha): Tecnico => ({
   id: r.id, nome: r.nome, telefone: r.telefone, email: r.email, especialidade: r.especialidade,
@@ -125,6 +140,16 @@ const obrig = (v: string, campo: string) => {
 };
 const norm = (s: string) => s.replace(/\s+/g, '').toUpperCase();
 const emailOk = (e: string) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+// Chave do cliente: aceita com hífen, dois-pontos, espaços ou tudo junto e
+// padroniza para 20 pares hexadecimais em maiúsculas: 48-3D-31-...-0B
+export function formatarChaveCliente(v: string) {
+  const hex = v.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+  if (!hex) return '';
+  if (hex.length !== 40 || /[^0-9a-fA-F\s:\-]/.test(v))
+    throw new ErroValidacao('A chave do cliente deve ter 20 pares hexadecimais, ex.: 48-3D-31-3E-1D-44-94-A2-D1-52-91-12-AC-5A-E1-8B-12-0D-BE-0B');
+  return hex.match(/../g)!.join('-');
+}
 
 // ---------- Leitura ----------
 export async function listar(): Promise<Banco> {
@@ -157,8 +182,14 @@ export async function salvarCliente(f: FormData, id?: string) {
     email: txt(f.get('email'), 160),
     endereco: txt(f.get('endereco'), 300),
     observacoes: txt(f.get('observacoes'), 1000),
+    chave: formatarChaveCliente(txt(f.get('chave'), 120)),
+    monitorando: f.get('monitorando') === 'sim',
   };
   if (!emailOk(dados.email)) throw new ErroValidacao('E-mail inválido.');
+  if (dados.chave) {
+    const dupChave = await um('SELECT nome FROM clientes WHERE chave = ? AND id <> ?', dados.chave, id ?? '');
+    if (dupChave) throw new ErroValidacao(`Esta chave já pertence ao cliente ${dupChave.nome}.`);
+  }
   const docNorm = norm(dados.documento);
   if (docNorm) {
     const dup = await um('SELECT nome FROM clientes WHERE documento_norm = ? AND id <> ?', docNorm, id ?? '');
@@ -166,16 +197,17 @@ export async function salvarCliente(f: FormData, id?: string) {
   }
   if (id) {
     const r = await exec(
-      'UPDATE clientes SET nome=?, documento=?, documento_norm=?, telefone=?, email=?, endereco=?, observacoes=? WHERE id=?',
-      dados.nome, dados.documento, docNorm, dados.telefone, dados.email, dados.endereco, dados.observacoes, id,
+      'UPDATE clientes SET nome=?, documento=?, documento_norm=?, telefone=?, email=?, endereco=?, observacoes=?, chave=?, monitorando=? WHERE id=?',
+      dados.nome, dados.documento, docNorm, dados.telefone, dados.email, dados.endereco, dados.observacoes,
+      dados.chave, dados.monitorando ? 1 : 0, id,
     );
     if (!r.meta.changes) throw new ErroValidacao('Cliente não encontrado.');
     return (await buscarCliente(id))!;
   }
   const c: Cliente = { id: novoId(), criadoEm: agora(), ...dados };
   await exec(
-    'INSERT INTO clientes (id, nome, documento, documento_norm, telefone, email, endereco, observacoes, criado_em) VALUES (?,?,?,?,?,?,?,?,?)',
-    c.id, c.nome, c.documento, docNorm, c.telefone, c.email, c.endereco, c.observacoes, c.criadoEm,
+    'INSERT INTO clientes (id, nome, documento, documento_norm, telefone, email, endereco, observacoes, chave, monitorando, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    c.id, c.nome, c.documento, docNorm, c.telefone, c.email, c.endereco, c.observacoes, c.chave, c.monitorando ? 1 : 0, c.criadoEm,
   );
   return c;
 }

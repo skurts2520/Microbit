@@ -121,6 +121,8 @@ const os = numeroOS(a.numero);
             <dl class="detalhes">
               <div><dt>Nome</dt><dd>{cliente.nome}</dd></div>
               {cliente.documento && <div><dt>CPF / CNPJ</dt><dd>{cliente.documento}</dd></div>}
+              <div><dt>Monitorando</dt><dd><span class:list={['status', cliente.monitorando ? 'fechado' : 'neutro']}>{cliente.monitorando ? 'Sim' : 'Não'}</span></dd></div>
+              {cliente.chave && <div><dt>Chave do cliente</dt><dd><span class="chave"><code title={cliente.chave}>{chaveCurta(cliente.chave)}</code><button type="button" data-copiar={cliente.chave}>Copiar</button></span></dd></div>}
               <div><dt>Telefone</dt><dd><a href={`tel:${cliente.telefone}`}>{cliente.telefone}</a></dd></div>
               {cliente.email && <div><dt>E-mail</dt><dd><a href={`mailto:${cliente.email}`}>{cliente.email}</a></dd></div>}
               {cliente.endereco && <div><dt>Endereço</dt><dd>{cliente.endereco}</dd></div>}

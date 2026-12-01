@@ -101,9 +101,10 @@
   .abas a em { @apply ml-1 font-semibold text-tinta-3 not-italic; }
 
   /* Selos */
-  .status { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.76rem] font-extrabold tracking-wide uppercase before:size-[7px] before:rounded-full before:bg-current; }
+  .status { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.76rem] font-extrabold tracking-wide uppercase before:size-[7px] before:rounded-full before:bg-current; }
   .status.aberto { @apply bg-aberto-bg text-aberto before:animate-pulso; }
   .status.fechado { @apply bg-fechado-bg text-fechado; }
+  .status.neutro { @apply bg-[#eef1f4] text-tinta-3; }
   .prio { @apply rounded-md bg-[#eef1f4] px-2 py-0.5 text-xs font-bold text-tinta-2; }
   .prio.alta { @apply bg-[#fff0e6] text-[#c25a00]; }
   .prio.urgente { @apply bg-[#fdeaea] text-urgente; }
