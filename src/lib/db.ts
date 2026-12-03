@@ -3,6 +3,8 @@
 import { env } from 'cloudflare:workers';
 import schemaSql from '../../migrations/0001_inicial.sql?raw';
 import migracao0002 from '../../migrations/0002_cliente_chave_monitorando.sql?raw';
+import migracao0003 from '../../migrations/0003_login_tecnicos.sql?raw';
+import { hashSenha, conferirSenha } from './senha';
 
 // ---------- Tipos ----------
 export interface Cliente {
@@ -25,6 +27,8 @@ export interface Tecnico {
   email: string;
   especialidade: string;
   ativo: boolean;
+  usuario: string; // login do técnico ('' = sem acesso ao sistema)
+  temSenha: boolean;
   criadoEm: string;
 }
 
@@ -85,7 +89,7 @@ const comandosSql = (sql: string) =>
 // Cria as tabelas e aplica alterações novas no banco existente, sem perder dados
 async function preparar(d: D1Database) {
   await d.batch(comandosSql(schemaSql).map((c) => d.prepare(c)));
-  for (const c of comandosSql(migracao0002)) {
+  for (const c of [...comandosSql(migracao0002), ...comandosSql(migracao0003)]) {
     try {
       await d.prepare(c).run();
     } catch (e) {
@@ -106,9 +110,9 @@ async function db(): Promise<D1Database> {
   return d;
 }
 
-const todos = async (sql: string, ...p: unknown[]) => ((await (await db()).prepare(sql).bind(...p).all<Linha>()).results ?? []);
-const um = async (sql: string, ...p: unknown[]) => (await (await db()).prepare(sql).bind(...p).first<Linha>()) ?? undefined;
-const exec = async (sql: string, ...p: unknown[]) => (await db()).prepare(sql).bind(...p).run();
+export const todos = async (sql: string, ...p: unknown[]) => ((await (await db()).prepare(sql).bind(...p).all<Linha>()).results ?? []);
+export const um = async (sql: string, ...p: unknown[]) => (await (await db()).prepare(sql).bind(...p).first<Linha>()) ?? undefined;
+export const exec = async (sql: string, ...p: unknown[]) => (await db()).prepare(sql).bind(...p).run();
 
 // ---------- Conversão linha <-> objeto ----------
 const rCliente = (r: Linha): Cliente => ({
@@ -118,7 +122,7 @@ const rCliente = (r: Linha): Cliente => ({
 });
 const rTecnico = (r: Linha): Tecnico => ({
   id: r.id, nome: r.nome, telefone: r.telefone, email: r.email, especialidade: r.especialidade,
-  ativo: !!r.ativo, criadoEm: r.criado_em,
+  ativo: !!r.ativo, usuario: r.usuario ?? '', temSenha: !!r.senha_hash, criadoEm: r.criado_em,
 });
 const rImpressora = (r: Linha): Impressora => ({
   id: r.id, clienteId: r.cliente_id, marca: r.marca, modelo: r.modelo, numeroSerie: r.numero_serie,
@@ -221,6 +225,9 @@ export async function excluirCliente(id: string) {
 }
 
 // ---------- Técnicos ----------
+// Usuário de login: letras minúsculas, números, ponto, hífen e sublinhado
+const usuarioOk = (u: string) => /^[a-z0-9._-]{3,40}$/.test(u);
+
 export async function salvarTecnico(f: FormData, id?: string) {
   const dados = {
     nome: obrig(txt(f.get('nome'), 160), 'Nome'),
@@ -228,20 +235,37 @@ export async function salvarTecnico(f: FormData, id?: string) {
     email: txt(f.get('email'), 160),
     especialidade: txt(f.get('especialidade'), 120),
     ativo: f.get('ativo') === 'on',
+    usuario: txt(f.get('usuario'), 40).toLowerCase(),
   };
+  const senha = String(f.get('senha') ?? '');
   if (!emailOk(dados.email)) throw new ErroValidacao('E-mail inválido.');
+  if (dados.usuario && !usuarioOk(dados.usuario))
+    throw new ErroValidacao('Usuário de login inválido: use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado (sem espaços).');
+  if (senha && senha.length < 6) throw new ErroValidacao('A senha do técnico precisa ter pelo menos 6 caracteres.');
+  if (senha && !dados.usuario) throw new ErroValidacao('Informe o usuário de login junto com a senha.');
+  if (dados.usuario) {
+    const dup = await um('SELECT nome FROM tecnicos WHERE usuario = ? AND id <> ?', dados.usuario, id ?? '');
+    if (dup) throw new ErroValidacao(`O usuário "${dados.usuario}" já é usado pelo técnico ${dup.nome}.`);
+  }
+  const anterior = id ? await um('SELECT usuario, senha_hash FROM tecnicos WHERE id = ?', id) : undefined;
+  if (id && !anterior) throw new ErroValidacao('Técnico não encontrado.');
+  // Senha em branco na edição = mantém a atual. Sem usuário = sem acesso.
+  const senhaHash = !dados.usuario ? '' : senha ? await hashSenha(senha) : (anterior?.senha_hash ?? '');
+  if (dados.usuario && !senhaHash) throw new ErroValidacao('Defina uma senha para o login do técnico.');
+
   if (id) {
-    const r = await exec(
-      'UPDATE tecnicos SET nome=?, telefone=?, email=?, especialidade=?, ativo=? WHERE id=?',
-      dados.nome, dados.telefone, dados.email, dados.especialidade, dados.ativo ? 1 : 0, id,
+    await exec(
+      'UPDATE tecnicos SET nome=?, telefone=?, email=?, especialidade=?, ativo=?, usuario=?, senha_hash=? WHERE id=?',
+      dados.nome, dados.telefone, dados.email, dados.especialidade, dados.ativo ? 1 : 0, dados.usuario, senhaHash, id,
     );
-    if (!r.meta.changes) throw new ErroValidacao('Técnico não encontrado.');
+    // Desativou, trocou a senha ou o usuário: derruba as sessões abertas do técnico
+    if (!dados.ativo || senha || dados.usuario !== anterior!.usuario) await encerrarSessoesTecnico(id);
     return (await buscarTecnico(id))!;
   }
-  const t: Tecnico = { id: novoId(), criadoEm: agora(), ...dados };
+  const t: Tecnico = { id: novoId(), criadoEm: agora(), ...dados, temSenha: !!senhaHash };
   await exec(
-    'INSERT INTO tecnicos (id, nome, telefone, email, especialidade, ativo, criado_em) VALUES (?,?,?,?,?,?,?)',
-    t.id, t.nome, t.telefone, t.email, t.especialidade, t.ativo ? 1 : 0, t.criadoEm,
+    'INSERT INTO tecnicos (id, nome, telefone, email, especialidade, ativo, usuario, senha_hash, criado_em) VALUES (?,?,?,?,?,?,?,?,?)',
+    t.id, t.nome, t.telefone, t.email, t.especialidade, t.ativo ? 1 : 0, t.usuario, senhaHash, t.criadoEm,
   );
   return t;
 }
@@ -249,7 +273,27 @@ export async function salvarTecnico(f: FormData, id?: string) {
 export async function excluirTecnico(id: string) {
   if (await um('SELECT 1 FROM atendimentos WHERE tecnico_id = ? LIMIT 1', id))
     throw new ErroValidacao('Este técnico possui chamados. Desative-o em vez de excluir.');
+  await encerrarSessoesTecnico(id);
   await exec('DELETE FROM tecnicos WHERE id = ?', id);
+}
+
+export const encerrarSessoesTecnico = (id: string) => exec("DELETE FROM sessoes WHERE tipo = 'tecnico' AND tecnico_id = ?", id);
+
+// Chamados de um técnico (área do técnico)
+export async function chamadosDoTecnico(
+  tecnicoId: string,
+): Promise<{ atendimentos: Atendimento[]; clientes: Cliente[]; impressoras: Impressora[] }> {
+  const d = await db();
+  const [a, c, i] = await d.batch<Linha>([
+    d.prepare('SELECT * FROM atendimentos WHERE tecnico_id = ? ORDER BY aberto_em').bind(tecnicoId),
+    d.prepare('SELECT c.* FROM clientes c WHERE c.id IN (SELECT cliente_id FROM atendimentos WHERE tecnico_id = ?)').bind(tecnicoId),
+    d.prepare('SELECT i.* FROM impressoras i WHERE i.id IN (SELECT impressora_id FROM atendimentos WHERE tecnico_id = ?)').bind(tecnicoId),
+  ]);
+  return {
+    atendimentos: (a!.results ?? []).map(rAtendimento),
+    clientes: (c!.results ?? []).map(rCliente),
+    impressoras: (i!.results ?? []).map(rImpressora),
+  };
 }
 
 // ---------- Impressoras ----------
@@ -388,4 +432,29 @@ export async function reabrirAtendimento(id: string) {
 
 export async function excluirAtendimento(id: string) {
   await exec('DELETE FROM atendimentos WHERE id = ?', id);
+}
+
+// O técnico só mexe no relatório dos chamados que são dele e que estão abertos
+export async function relatorioDoTecnico(id: string, tecnicoId: string, f: FormData, fechar: boolean) {
+  const a = await buscarAtendimento(id);
+  if (!a || a.tecnicoId !== tecnicoId) throw new ErroValidacao('Chamado não encontrado.');
+  if (a.status !== 'aberto') throw new ErroValidacao('Este chamado já foi fechado. Fale com o administrador se precisar reabrir.');
+  const solucao = txt(f.get('solucao'), 4000);
+  if (fechar && !solucao) throw new ErroValidacao('Escreva o que foi feito antes de finalizar o chamado.');
+  await exec(
+    "UPDATE atendimentos SET solucao = ?, status = ?, fechado_em = ? WHERE id = ? AND tecnico_id = ? AND status = 'aberto'",
+    solucao, fechar ? 'fechado' : 'aberto', fechar ? agora() : '', id, tecnicoId,
+  );
+}
+
+// O próprio técnico troca a senha (precisa informar a atual)
+export async function trocarSenhaTecnico(tecnicoId: string, f: FormData) {
+  const atual = String(f.get('atual') ?? '');
+  const nova = String(f.get('nova') ?? '');
+  const repetir = String(f.get('repetir') ?? '');
+  const t = await um('SELECT senha_hash FROM tecnicos WHERE id = ?', tecnicoId);
+  if (!t || !(await conferirSenha(atual, t.senha_hash))) throw new ErroValidacao('A senha atual está incorreta.');
+  if (nova.length < 6) throw new ErroValidacao('A nova senha precisa ter pelo menos 6 caracteres.');
+  if (nova !== repetir) throw new ErroValidacao('A confirmação não confere com a nova senha.');
+  await exec('UPDATE tecnicos SET senha_hash = ? WHERE id = ?', await hashSenha(nova), tecnicoId);
 }

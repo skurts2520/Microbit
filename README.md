@@ -2,6 +2,18 @@
 
 Sistema web em **Astro + Tailwind CSS**, publicado na **Cloudflare Workers**, para a Microbit controlar chamados técnicos, clientes, técnicos e impressoras (com número de série e chave PrintWayy).
 
+## Login: administrador e técnico
+
+| Perfil | Como entra | O que pode fazer |
+|---|---|---|
+| **Administrador** | Usuário e senha das variáveis `ADMIN_USER` e `ADMIN_PASSWORD` do Worker | Tudo: abrir chamados, cadastros, passar chamado para técnico, fechar, reabrir e excluir |
+| **Técnico** | Usuário e senha que o admin define em **Cadastros > Técnicos** | Só vê os chamados **atribuídos a ele** (`/tecnico`), escreve o que foi feito e **finaliza**. Pode trocar a própria senha |
+
+- Técnico inativo não entra; ao desativar ou trocar a senha, ele é desconectado na hora.
+- Depois de finalizado pelo técnico, só o admin reabre o chamado.
+- Senhas com hash (PBKDF2); 5 tentativas erradas bloqueiam por 15 minutos; sessão de 7 dias (botão **Sair**).
+- As tabelas do login (`migrations/0003_login_tecnicos.sql`) são criadas sozinhas no banco existente, **sem apagar dados**.
+
 ## Páginas
 
 | Rota | O que faz |
@@ -11,7 +23,9 @@ Sistema web em **Astro + Tailwind CSS**, publicado na **Cloudflare Workers**, pa
 | `/atendimentos/:id` | **Tela do chamado**: problema relatado + "O que o técnico fez para resolver". O técnico salva o relatório e **fecha o chamado** (a solução é obrigatória para fechar). Chamado fechado pode ser reaberto |
 | `/cadastros` | Resumo dos cadastros |
 | `/cadastros/clientes` | Cadastro de clientes (nome, CPF/CNPJ, telefone, e-mail, endereço) |
-| `/cadastros/tecnicos` | Cadastro de técnicos (ativo/inativo) |
+| `/cadastros/tecnicos` | Cadastro de técnicos (ativo/inativo) + **usuário e senha de acesso** |
+| `/login` | Tela de entrada (admin e técnico) |
+| `/tecnico` | Área do técnico: meus chamados, finalizar chamado e trocar senha |
 | `/cadastros/impressoras` | Cadastro de impressoras (marca, modelo, **nº de série**, **chave PrintWayy**) e **vincular impressora a um cliente pelo nº de série** |
 
 ## Como rodar no PC (Windows)
@@ -22,7 +36,7 @@ Precisa do [Node.js 22+](https://nodejs.org).
 cd E:\Microbit
 npm install
 npm run dev        # http://localhost:4321
-npm run preview    # simula a Cloudflare localmente (http://localhost:8787)
+npm run preview    # simula a Cloudflare localmente (http://localhost:8787) — precisa do arquivo .dev.vars (copie o .env.example)
 ```
 
 ## Publicar na Cloudflare (Workers)
@@ -32,7 +46,7 @@ O projeto usa o adaptador `@astrojs/cloudflare` e o arquivo `wrangler.jsonc`.
 1. No painel da Cloudflare: **Compute > Workers & Pages > Create application > Import a repository**, escolha o repositório `microbit`.
 2. Build command: `npx astro build` · Deploy command: `npx wrangler deploy`
 3. Em **Build variables**: `SITE_URL` = endereço do site (ex.: `https://microbit.SEU-USUARIO.workers.dev` ou seu domínio).
-4. Depois do primeiro deploy, no Worker: **Settings > Variables and Secrets**, adicione `ADMIN_USER` e `ADMIN_PASSWORD` (tipo *Secret*) para exigir login no painel.
+4. No Worker: **Settings > Variables and Secrets**, mantenha `ADMIN_USER` e `ADMIN_PASSWORD` (tipo *Secret*). **São obrigatórios**: sem eles ninguém entra como admin.
 5. **Save and Deploy**. Cada `git push` publica uma nova versão automaticamente.
 
 ### Banco de dados (Cloudflare D1)

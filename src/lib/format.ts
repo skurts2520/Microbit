@@ -37,3 +37,13 @@ export const iniciais = (nome: string) =>
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join('');
+
+// Link do WhatsApp (wa.me) com mensagem pronta. Aceita telefone com DDD em qualquer formato.
+// Sem o código do país, assume Brasil (55). Devolve '' se o número não parecer válido.
+export function linkWhatsApp(telefone: string, texto: string) {
+  let n = telefone.replace(/\D/g, '');
+  if (n.startsWith('0')) n = n.replace(/^0+/, '');
+  if (n.length === 10 || n.length === 11) n = `55${n}`;
+  if (n.length < 12 || n.length > 13) return '';
+  return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
+}

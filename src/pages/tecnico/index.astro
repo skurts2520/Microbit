@@ -1,0 +1,75 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { chamadosDoTecnico } from '../../lib/db';
+import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO } from '../../lib/format';
+
+const usuario = Astro.locals.usuario!;
+const dados = await chamadosDoTecnico(usuario.tecnicoId);
+const aba = Astro.url.searchParams.get('status') === 'fechados' ? 'fechados' : 'abertos';
+const ok = Astro.url.searchParams.get('ok');
+
+const cli = new Map(dados.clientes.map((c) => [c.id, c]));
+const imp = new Map(dados.impressoras.map((i) => [i.id, i]));
+const pesoPrio = { urgente: 0, alta: 1, media: 2, baixa: 3 } as const;
+const abertos = dados.atendimentos
+  .filter((a) => a.status === 'aberto')
+  .sort((a, b) => pesoPrio[a.prioridade] - pesoPrio[b.prioridade] || a.abertoEm.localeCompare(b.abertoEm));
+const fechados = dados.atendimentos
+  .filter((a) => a.status === 'fechado')
+  .sort((a, b) => b.fechadoEm.localeCompare(a.fechadoEm))
+  .slice(0, 100);
+const lista = aba === 'fechados' ? fechados : abertos;
+const primeiroNome = usuario.nome.split(/\s+/)[0];
+---
+<Layout titulo="Meus chamados" descricao="Chamados atribuídos ao técnico." noindex>
+  <div class="cabecalho">
+    <div>
+      <h1>Olá, {primeiroNome}</h1>
+      <p>{abertos.length === 0 ? 'Você não tem chamados em aberto.' : `Você tem ${abertos.length} chamado${abertos.length > 1 ? 's' : ''} para atender.`}</p>
+    </div>
+  </div>
+
+  {ok && <p class="alerta ok" role="status">{ok}</p>}
+
+  <section class="cartao">
+    <div class="cartao-cab">
+      <nav class="abas" aria-label="Filtrar por status">
+        <a href="/tecnico" class:list={{ ativo: aba === 'abertos' }}>Para atender<em>{abertos.length}</em></a>
+        <a href="/tecnico?status=fechados" class:list={{ ativo: aba === 'fechados' }}>Finalizados<em>{fechados.length}</em></a>
+      </nav>
+    </div>
+
+    {lista.length === 0 ? (
+      <div class="vazio">
+        <strong>{aba === 'fechados' ? 'Nenhum chamado finalizado ainda' : 'Nenhum chamado em aberto'}</strong>
+        {aba === 'abertos' && 'Quando o administrador passar um chamado para você, ele aparece aqui.'}
+      </div>
+    ) : (
+      <ul class="m-0 grid list-none gap-0 p-0">
+        {lista.map((a) => {
+          const c = cli.get(a.clienteId);
+          const i = imp.get(a.impressoraId);
+          return (
+            <li class="border-b border-linha last:border-b-0">
+              <a href={`/tecnico/chamados/${a.id}`} class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5.5 py-4 text-tinta no-underline hover:bg-[#fafbfc]">
+                <span class="os w-[84px]">{numeroOS(a.numero)}</span>
+                <span class="min-w-[200px] flex-1">
+                  <strong class="block">{a.titulo}</strong>
+                  <span class="sub">
+                    {c?.nome ?? 'Cliente removido'}
+                    {i && <> · {i.marca} {i.modelo} · S/N {i.numeroSerie}</>}
+                  </span>
+                </span>
+                <span class:list={['prio', a.prioridade]}>{PRIORIDADE_ROTULO[a.prioridade]}</span>
+                <span class="w-[150px] text-sm text-tinta-2">
+                  {a.status === 'aberto' ? `há ${tempoDecorrido(a.abertoEm)}` : `finalizado ${dataHora(a.fechadoEm)}`}
+                </span>
+                <span class:list={['btn btn-sm', a.status === 'aberto' && 'btn-sucesso']}>{a.status === 'aberto' ? 'Atender' : 'Ver'}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </section>
+</Layout>

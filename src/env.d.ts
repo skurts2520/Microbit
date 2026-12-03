@@ -7,3 +7,9 @@ declare module '*.sql?raw' {
   const sql: string;
   export default sql;
 }
+
+declare namespace App {
+  interface Locals {
+    usuario?: import('./lib/auth').Usuario;
+  }
+}

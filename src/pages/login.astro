@@ -1,0 +1,78 @@
+---
+import SEO from '../components/SEO.astro';
+import '../styles/global.css';
+import { EMPRESA } from '../config';
+import { autenticar, iniciarSessao, adminConfigurado } from '../lib/auth';
+
+let erro = '';
+let usuarioDigitado = '';
+// Só aceita voltar para um caminho interno (evita redirecionar para outro site)
+const voltaParam = Astro.url.searchParams.get('volta') ?? '';
+const volta = /^\/(?!\/)[^\\]*$/.test(voltaParam) ? voltaParam : '';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  usuarioDigitado = String(f.get('usuario') ?? '').slice(0, 80);
+  const ip = Astro.request.headers.get('cf-connecting-ip') ?? Astro.clientAddress ?? 'local';
+  const r = await autenticar(usuarioDigitado, String(f.get('senha') ?? ''), ip);
+  if (typeof r === 'string') {
+    erro = r;
+  } else {
+    await iniciarSessao(Astro.cookies, r, Astro.url.protocol === 'https:');
+    const destinoPadrao = r.tipo === 'admin' ? '/' : '/tecnico';
+    const destino = volta && (r.tipo === 'admin' ? !volta.startsWith('/tecnico') : volta.startsWith('/tecnico')) ? volta : destinoPadrao;
+    return Astro.redirect(destino);
+  }
+}
+const semAdmin = !adminConfigurado();
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1b2b" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <SEO titulo="Entrar" descricao={`Acesso à central de atendimentos da ${EMPRESA.nome}: administradores e técnicos.`} />
+  </head>
+  <body>
+    <main class="login-fundo">
+      <div class="login-caixa">
+        <div class="mb-6 flex items-center gap-3">
+          <img src="/logo.svg" alt="" width="44" height="44" />
+          <div>
+            <h1 class="text-xl lg:text-2xl">{EMPRESA.nome}</h1>
+            <p class="m-0 text-sm text-tinta-3">Central de atendimentos</p>
+          </div>
+        </div>
+
+        {semAdmin && (
+          <p class="alerta erro" role="alert">
+            O login do administrador ainda não foi configurado. Cadastre <code>ADMIN_USER</code> e <code>ADMIN_PASSWORD</code> nas variáveis do Worker (veja o README).
+          </p>
+        )}
+        {erro && <p class="alerta erro" role="alert">{erro}</p>}
+
+        <form method="post">
+          <div class="campo">
+            <label for="usuario">Usuário</label>
+            <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="80" value={usuarioDigitado} autofocus={!usuarioDigitado} />
+          </div>
+          <div class="campo">
+            <label for="senha">Senha</label>
+            <input id="senha" name="senha" type="password" autocomplete="current-password" required maxlength="200" autofocus={!!usuarioDigitado} />
+          </div>
+          <button class="btn btn-primario mt-2 w-full py-3">Entrar</button>
+        </form>
+        <p class="mt-5 mb-0 text-center text-xs text-tinta-3">
+          Técnico sem acesso? Peça ao administrador para criar seu usuário.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

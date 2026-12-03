@@ -21,7 +21,7 @@ if (Astro.request.method === 'POST') {
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
     erro = e.message;
-    valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
+    valores = Object.fromEntries([...f.entries()].filter(([k]) => k !== 'senha').map(([k, v]) => [k, String(v)]));
   }
 }
 
@@ -39,7 +39,7 @@ const contar = (id: string, s: string) => db.atendimentos.filter((a) => a.tecnic
   migalhas={[{ nome: 'Cadastros', url: '/cadastros' }, { nome: 'Técnicos', url: '/cadastros/tecnicos' }]}
 >
   <div class="cabecalho">
-    <div><h1>Técnicos</h1><p>Quem faz os atendimentos. Técnicos inativos não aparecem ao abrir chamados.</p></div>
+    <div><h1>Técnicos</h1><p>Quem faz os atendimentos. Defina aqui o usuário e a senha de cada técnico: com eles o técnico entra no sistema, vê os chamados dele e finaliza escrevendo o que foi feito. Técnico inativo não consegue entrar.</p></div>
   </div>
 
   {ok && <p class="alerta ok" role="status">{ok}</p>}
@@ -66,7 +66,19 @@ const contar = (id: string, s: string) => db.atendimentos.filter((a) => a.tecnic
           <label for="especialidade">Especialidade</label>
           <input id="especialidade" name="especialidade" maxlength="120" value={v.especialidade ?? ''} placeholder="Ex.: Laser monocromática, multifuncionais, redes" />
         </div>
-        <label class="check inteiro"><input type="checkbox" name="ativo" checked={ativoMarcado} /> Técnico ativo</label>
+        <fieldset class="inteiro m-0 grid gap-3 rounded-[10px] border border-linha p-4 sm:grid-cols-2">
+          <legend class="px-1 text-[0.83rem] font-bold">Acesso ao sistema (login do técnico)</legend>
+          <div class="campo">
+            <label for="usuario">Usuário</label>
+            <input id="usuario" name="usuario" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9._\-]{3,40}" value={v.usuario ?? ''} placeholder="ex.: joao.silva" />
+          </div>
+          <div class="campo">
+            <label for="senha">{emEdicao?.temSenha ? 'Nova senha' : 'Senha'}</label>
+            <input id="senha" name="senha" type="password" minlength="6" maxlength="200" autocomplete="new-password" placeholder={emEdicao?.temSenha ? 'Deixe em branco para manter' : 'Mínimo 6 caracteres'} />
+          </div>
+          <small class="sm:col-span-2 text-tinta-3">Deixe o usuário em branco se o técnico não for usar o sistema. Ao trocar a senha ou desativar, ele é desconectado.</small>
+        </fieldset>
+        <label class="check inteiro"><input type="checkbox" name="ativo" checked={ativoMarcado} /> Técnico ativo (pode entrar no sistema)</label>
         <div class="form-acoes"><button class="btn btn-primario" name="acao" value="salvar">{emEdicao ? 'Salvar alterações' : 'Cadastrar técnico'}</button></div>
       </div>
     </form>
@@ -78,12 +90,13 @@ const contar = (id: string, s: string) => db.atendimentos.filter((a) => a.tecnic
       ) : (
         <div class="tabela-wrap">
           <table>
-            <thead><tr><th>Técnico</th><th>Contato</th><th>Chamados</th><th><span class="pular">Ações</span></th></tr></thead>
+            <thead><tr><th>Técnico</th><th>Contato</th><th>Login</th><th>Chamados</th><th><span class="pular">Ações</span></th></tr></thead>
             <tbody>
               {tecnicos.map((t) => (
                 <tr class:list={{ 'opacity-55': !t.ativo }}>
                   <td><span class="pessoa"><span class="avatar">{iniciais(t.nome)}</span><span><strong>{t.nome}</strong><span class="sub">{t.especialidade || '—'}{!t.ativo && ' · inativo'}</span></span></span></td>
                   <td>{t.telefone}<span class="sub">{t.email}</span></td>
+                  <td>{t.usuario ? <><span class="mono">{t.usuario}</span><span class="sub">{t.ativo ? 'acesso liberado' : 'acesso bloqueado'}</span></> : <span class="muted">sem acesso</span>}</td>
                   <td><span class="status aberto">{contar(t.id, 'aberto')}</span> <span class="status fechado">{contar(t.id, 'fechado')}</span></td>
                   <td>
                     <div class="acoes">

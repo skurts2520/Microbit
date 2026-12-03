@@ -1,0 +1,132 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import { buscarAtendimento, buscarCliente, buscarImpressora, relatorioDoTecnico, ErroValidacao } from '../../../lib/db';
+import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, chaveCurta } from '../../../lib/format';
+
+const usuario = Astro.locals.usuario!;
+const id = Astro.params.id!;
+let erro = '';
+let solucaoDigitada: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const acao = String(f.get('acao'));
+  try {
+    if (acao === 'fechar') {
+      await relatorioDoTecnico(id, usuario.tecnicoId, f, true);
+      const a = await buscarAtendimento(id);
+      return Astro.redirect(`/tecnico?ok=${encodeURIComponent(`Chamado ${a ? numeroOS(a.numero) : ''} finalizado. Bom trabalho!`)}`);
+    }
+    await relatorioDoTecnico(id, usuario.tecnicoId, f, false);
+    return Astro.redirect(`/tecnico/chamados/${id}?ok=${encodeURIComponent('Andamento salvo.')}`);
+  } catch (e) {
+    if (!(e instanceof ErroValidacao)) throw e;
+    erro = e.message;
+    solucaoDigitada = String(f.get('solucao') ?? '');
+  }
+}
+
+const a = await buscarAtendimento(id);
+// Técnico só enxerga os chamados atribuídos a ele
+if (!a || a.tecnicoId !== usuario.tecnicoId) return Astro.redirect('/tecnico');
+
+const [cliente, imp] = await Promise.all([buscarCliente(a.clienteId), a.impressoraId ? buscarImpressora(a.impressoraId) : undefined]);
+const ok = Astro.url.searchParams.get('ok');
+const aberto = a.status === 'aberto';
+const os = numeroOS(a.numero);
+---
+<Layout
+  titulo={`${os} — ${a.titulo}`}
+  descricao={`Chamado ${os}`}
+  migalhas={[{ nome: 'Meus chamados', url: '/tecnico' }, { nome: os, url: `/tecnico/chamados/${a.id}` }]}
+  noindex
+>
+  <div class="cabecalho">
+    <div>
+      <p class="os mb-1.5">{os}</p>
+      <h1>{a.titulo}</h1>
+      <p>
+        <span class:list={['status', a.status]}>{aberto ? 'Aberto' : 'Finalizado'}</span>
+        &nbsp;<span class:list={['prio', a.prioridade]}>Prioridade {PRIORIDADE_ROTULO[a.prioridade]}</span>
+        &nbsp;· aberto em {dataHora(a.abertoEm)} {aberto ? `· há ${tempoDecorrido(a.abertoEm)}` : `· resolvido em ${tempoDecorrido(a.abertoEm, a.fechadoEm)}`}
+      </p>
+    </div>
+    <a href="/tecnico" class="btn">← Meus chamados</a>
+  </div>
+
+  {ok && <p class="alerta ok" role="status">{ok}</p>}
+  {erro && <p class="alerta erro" role="alert">{erro}</p>}
+
+  <div class="grid items-start gap-5 xl:grid-cols-[1fr_minmax(300px,380px)]">
+    <div class="grid gap-5">
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Problema relatado</h2></div>
+        <div class="cartao-corpo"><p class="texto">{a.descricao || 'Sem descrição.'}</p></div>
+      </section>
+
+      <section class="cartao" id="relatorio">
+        <div class="cartao-cab">
+          <h2>O que foi feito</h2>
+          {!aberto && <span class="muted">Finalizado em {dataHora(a.fechadoEm)}</span>}
+        </div>
+        {aberto ? (
+          <form method="post" class="cartao-corpo grade-form" data-confirmar-fechar>
+            <div class="campo inteiro">
+              <label for="solucao">Serviço realizado / solução <span class="req">*</span></label>
+              <textarea id="solucao" name="solucao" rows="9" maxlength="4000" placeholder="Diagnóstico, peças trocadas, ajustes feitos, testes realizados, orientações ao cliente…">{solucaoDigitada ?? a.solucao}</textarea>
+              <small>“Salvar andamento” guarda o texto sem fechar. “Finalizar chamado” encerra o atendimento.</small>
+            </div>
+            <div class="form-acoes">
+              <button class="btn" name="acao" value="salvar">Salvar andamento</button>
+              <button class="btn btn-sucesso" name="acao" value="fechar">✓ Finalizar chamado</button>
+            </div>
+          </form>
+        ) : (
+          <div class="cartao-corpo"><p class="texto">{a.solucao || 'Nenhuma solução registrada.'}</p></div>
+        )}
+      </section>
+    </div>
+
+    <aside class="grid gap-5">
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Cliente</h2></div>
+        <div class="cartao-corpo">
+          {cliente ? (
+            <dl class="detalhes">
+              <div><dt>Nome</dt><dd>{cliente.nome}</dd></div>
+              <div><dt>Telefone</dt><dd><a href={`tel:${cliente.telefone}`}>{cliente.telefone}</a></dd></div>
+              {cliente.endereco && (
+                <div><dt>Endereço</dt><dd>{cliente.endereco}<br /><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cliente.endereco)}`} target="_blank" rel="noopener">Abrir no mapa ↗</a></dd></div>
+              )}
+              {cliente.observacoes && <div><dt>Observações</dt><dd>{cliente.observacoes}</dd></div>}
+            </dl>
+          ) : <p class="muted">Cliente removido.</p>}
+        </div>
+      </section>
+
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Impressora</h2></div>
+        <div class="cartao-corpo">
+          {imp ? (
+            <dl class="detalhes">
+              <div><dt>Equipamento</dt><dd>{imp.marca} {imp.modelo}</dd></div>
+              <div><dt>Número de série</dt><dd class="mono">{imp.numeroSerie}</dd></div>
+              {imp.chavePrintwayy && (
+                <div><dt>Chave PrintWayy</dt><dd><span class="chave"><code title={imp.chavePrintwayy}>{chaveCurta(imp.chavePrintwayy)}</code><button type="button" data-copiar={imp.chavePrintwayy}>Copiar</button></span></dd></div>
+              )}
+              {imp.localizacao && <div><dt>Localização</dt><dd>{imp.localizacao}</dd></div>}
+            </dl>
+          ) : <p class="muted">Nenhuma impressora vinculada a este chamado.</p>}
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <script>
+    // Pede confirmação só no botão "Finalizar chamado"
+    document.querySelector('[data-confirmar-fechar]')?.addEventListener('submit', (e) => {
+      const btn = (e as SubmitEvent).submitter as HTMLButtonElement | null;
+      if (btn?.value === 'fechar' && !confirm('Finalizar este chamado? Depois de finalizado, só o administrador pode reabrir.')) e.preventDefault();
+    });
+  </script>
+</Layout>

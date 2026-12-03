@@ -1,0 +1,26 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { trocarSenhaTecnico, ErroValidacao } from '../../lib/db';
+
+const usuario = Astro.locals.usuario!;
+let erro = '';
+if (Astro.request.method === 'POST') {
+  try {
+    await trocarSenhaTecnico(usuario.tecnicoId, await Astro.request.formData());
+    return Astro.redirect(`/tecnico?ok=${encodeURIComponent('Senha alterada com sucesso.')}`);
+  } catch (e) {
+    if (!(e instanceof ErroValidacao)) throw e;
+    erro = e.message;
+  }
+}
+---
+<Layout titulo="Trocar senha" migalhas={[{ nome: 'Trocar senha', url: '/tecnico/senha' }]} noindex>
+  <div class="cabecalho"><div><h1>Trocar minha senha</h1><p>Use pelo menos 6 caracteres.</p></div></div>
+  {erro && <p class="alerta erro" role="alert">{erro}</p>}
+  <form method="post" class="cartao cartao-corpo grid max-w-[460px] gap-4">
+    <div class="campo"><label for="atual">Senha atual</label><input id="atual" name="atual" type="password" autocomplete="current-password" required /></div>
+    <div class="campo"><label for="nova">Nova senha</label><input id="nova" name="nova" type="password" autocomplete="new-password" minlength="6" required /></div>
+    <div class="campo"><label for="repetir">Repita a nova senha</label><input id="repetir" name="repetir" type="password" autocomplete="new-password" minlength="6" required /></div>
+    <div class="form-acoes"><button class="btn btn-primario">Salvar nova senha</button></div>
+  </form>
+</Layout>

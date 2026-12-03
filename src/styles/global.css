@@ -166,3 +166,23 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Login e usuário logado ---------- */
+@layer components {
+  .login-fundo { @apply grid min-h-screen place-items-center bg-navy bg-[radial-gradient(circle_at_20%_10%,#1b3852_0,transparent_45%),radial-gradient(circle_at_85%_90%,#12283d_0,transparent_40%)] p-4; }
+  .login-caixa { @apply w-full max-w-[400px] rounded-2xl bg-white p-7 shadow-[0_20px_60px_rgb(0_0_0/0.35)]; }
+  .login-caixa .campo { @apply mb-4; }
+  .usuario-box { @apply mx-1 flex items-center gap-3 rounded-xl bg-navy-2 px-3 py-2.5 text-sm; }
+  .usuario-box strong { @apply block text-white; }
+  .usuario-box small { @apply block text-xs text-[#7f97ad]; }
+  .usuario-box form { @apply m-0 ml-auto; }
+  .usuario-box button { @apply cursor-pointer rounded-lg border border-navy-3 bg-transparent px-2.5 py-1 text-xs font-bold text-[#c9d6e2] hover:bg-navy-3 hover:text-white; }
+  .selo-perfil { @apply rounded-full bg-menta/15 px-2 py-0.5 text-[0.7rem] font-extrabold tracking-wide text-menta uppercase; }
+}
+
+/* ---------- Aviso ao técnico pelo WhatsApp ---------- */
+@layer components {
+  .aviso-whats { @apply mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#bfe8cf] bg-[#effaf3] px-4.5 py-3.5 text-sm text-[#1d4d33]; }
+  .btn-whats { @apply border-[#1ea952] bg-[#25d366] text-white hover:border-[#1ea952] hover:bg-[#1ebe5b]; }
+  .btn-whats svg { @apply size-[18px] fill-current; }
+}

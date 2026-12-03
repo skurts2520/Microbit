@@ -1,13 +1,7 @@
 import type { APIRoute } from 'astro';
 
-const PAGINAS = [
-  { url: '/', freq: 'hourly', prioridade: '1.0' },
-  { url: '/atendimentos/novo', freq: 'monthly', prioridade: '0.8' },
-  { url: '/cadastros', freq: 'monthly', prioridade: '0.7' },
-  { url: '/cadastros/clientes', freq: 'daily', prioridade: '0.7' },
-  { url: '/cadastros/tecnicos', freq: 'weekly', prioridade: '0.6' },
-  { url: '/cadastros/impressoras', freq: 'daily', prioridade: '0.7' },
-];
+// Com o login, a única página pública é a tela de entrada
+const PAGINAS = [{ url: '/login', freq: 'monthly', prioridade: '1.0' }];
 
 export const GET: APIRoute = ({ site, url }) => {
   const base = site ?? new URL(url.origin);

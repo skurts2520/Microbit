@@ -3,7 +3,8 @@ import Layout from '../../layouts/Layout.astro';
 import {
   buscarAtendimento, listar, registrarSolucao, reabrirAtendimento, excluirAtendimento, atualizarAtendimento, ErroValidacao,
 } from '../../lib/db';
-import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, chaveCurta } from '../../lib/format';
+import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, chaveCurta, linkWhatsApp } from '../../lib/format';
+import { EMPRESA } from '../../config';
 
 const id = Astro.params.id!;
 let erro = '';
@@ -41,6 +42,23 @@ const tecnicos = db.tecnicos.filter((t) => t.ativo || t.id === a.tecnicoId);
 const ok = Astro.url.searchParams.get('ok');
 const aberto = a.status === 'aberto';
 const os = numeroOS(a.numero);
+
+// Botão "Avisar técnico no WhatsApp": abre o WhatsApp de quem clicou com a mensagem pronta
+const msgWhats = tecnico
+  ? [
+      `Olá, ${tecnico.nome.split(/\s+/)[0]}! Você tem um chamado da ${EMPRESA.nome}:`,
+      '',
+      `*${os} — ${a.titulo}*`,
+      `Prioridade: ${PRIORIDADE_ROTULO[a.prioridade]}`,
+      cliente && `Cliente: ${cliente.nome}${cliente.telefone ? ` (${cliente.telefone})` : ''}`,
+      cliente?.endereco && `Endereço: ${cliente.endereco}`,
+      imp && `Impressora: ${imp.marca} ${imp.modelo} — S/N ${imp.numeroSerie}`,
+      a.descricao && `Problema: ${a.descricao.length > 300 ? `${a.descricao.slice(0, 300)}…` : a.descricao}`,
+      '',
+      `Abrir o chamado: ${new URL(`/tecnico/chamados/${a.id}`, Astro.url.origin)}`,
+    ].filter((l) => l !== undefined && l !== false && l !== null).join('\n')
+  : '';
+const whats = tecnico && aberto ? linkWhatsApp(tecnico.telefone, msgWhats) : '';
 ---
 <Layout
   titulo={`${os} — ${a.titulo}`}
@@ -70,6 +88,22 @@ const os = numeroOS(a.numero);
 
   {ok && <p class="alerta ok" role="status">{ok}</p>}
   {erro && <p class="alerta erro" role="alert">{erro}</p>}
+
+  {aberto && tecnico && (
+    <div class="aviso-whats">
+      {whats ? (
+        <>
+          <span>Avise <strong>{tecnico.nome}</strong> sobre este chamado pelo WhatsApp · {tecnico.telefone}</span>
+          <a class="btn btn-whats" href={whats} target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.3-.5 0-1 .3-3.3-.7a11.6 11.6 0 0 1-4.5-4c-.3-.5-1-1.5-1-2.8 0-1.3.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.6-.1 1.2z"/></svg>
+            Avisar técnico no WhatsApp
+          </a>
+        </>
+      ) : (
+        <span>Para avisar <strong>{tecnico.nome}</strong> pelo WhatsApp, cadastre um celular com DDD no <a href={`/cadastros/tecnicos?editar=${tecnico.id}#form`}>cadastro do técnico</a>.</span>
+      )}
+    </div>
+  )}
 
   <div class="grid items-start gap-5 xl:grid-cols-[1fr_minmax(300px,380px)]">
     <div class="grid gap-5">
