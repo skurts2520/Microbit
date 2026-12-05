@@ -29,7 +29,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const db = await listar();
+const [db, comFotos] = await Promise.all([listar(), fotosAtivas()]);
 const clienteInicial = valores.clienteId ?? Astro.url.searchParams.get('cliente') ?? '';
 const clientes = [...db.clientes].sort((a, b) => a.nome.localeCompare(b.nome));
 const tecnicos = db.tecnicos.filter((t) => t.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
@@ -117,7 +117,7 @@ const impressoras = db.impressoras.map((i) => ({
         {tecnicos.length === 0 && <small><a href="/cadastros/tecnicos">+ Cadastrar técnico</a></small>}
       </div>
 
-      {fotosAtivas() && <SeletorFotos />}
+      {comFotos && <SeletorFotos />}
 
       <div class="form-acoes">
         <a href="/" class="btn">Cancelar</a>

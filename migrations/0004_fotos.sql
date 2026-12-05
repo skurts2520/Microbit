@@ -1,5 +1,5 @@
 -- Fotos dos chamados (prints do WhatsApp, foto do erro, foto do local da impressora…).
--- O arquivo da foto fica no Cloudflare R2 (binding "FOTOS"); aqui fica só o registro.
+-- O arquivo da foto fica no Google Drive; aqui fica o registro (coluna chave = id do arquivo no Drive).
 -- O sistema aplica esta alteração automaticamente (src/lib/db.ts).
 CREATE TABLE IF NOT EXISTS fotos (
   id             TEXT PRIMARY KEY,

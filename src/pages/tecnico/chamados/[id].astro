@@ -49,7 +49,7 @@ const a = await buscarAtendimento(id);
 // Técnico só enxerga os chamados atribuídos a ele
 if (!a || a.tecnicoId !== usuario.tecnicoId) return Astro.redirect('/tecnico');
 
-const [cliente, imp, fotos] = await Promise.all([buscarCliente(a.clienteId), a.impressoraId ? buscarImpressora(a.impressoraId) : undefined, listarFotos(a.id)]);
+const [cliente, imp, fotos, comFotos] = await Promise.all([buscarCliente(a.clienteId), a.impressoraId ? buscarImpressora(a.impressoraId) : undefined, listarFotos(a.id), fotosAtivas()]);
 const ok = Astro.url.searchParams.get('ok');
 const aberto = a.status === 'aberto';
 const os = numeroOS(a.numero);
@@ -103,7 +103,7 @@ const minhasFotos = aberto ? fotos.filter((x) => x.tecnicoId === usuario.tecnico
               <textarea id="solucao" name="solucao" rows="9" maxlength="4000" placeholder="Diagnóstico, peças trocadas, ajustes feitos, testes realizados, orientações ao cliente…">{solucaoDigitada ?? a.solucao}</textarea>
               <small>“Salvar andamento” guarda o texto sem fechar. “Finalizar chamado” encerra o atendimento.</small>
             </div>
-            {fotosAtivas() && <SeletorFotos ajuda="Foto de onde a impressora está, das peças, do serviço pronto, do contador…" />}
+            {comFotos && <SeletorFotos ajuda="Foto de onde a impressora está, das peças, do serviço pronto, do contador…" />}
             <div class="form-acoes">
               <button class="btn" name="acao" value="salvar">Salvar andamento</button>
               <button class="btn btn-sucesso" name="acao" value="fechar">✓ Finalizar chamado</button>

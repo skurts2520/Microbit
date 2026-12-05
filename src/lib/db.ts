@@ -7,6 +7,7 @@ import migracao0003 from '../../migrations/0003_login_tecnicos.sql?raw';
 import { hashSenha, conferirSenha } from './senha';
 import { formatarTelefone } from './format';
 import migracao0004 from '../../migrations/0004_fotos.sql?raw';
+import migracao0005 from '../../migrations/0005_config.sql?raw';
 
 // ---------- Tipos ----------
 export interface Cliente {
@@ -91,9 +92,9 @@ const comandosSql = (sql: string) =>
 // Cria as tabelas e aplica alterações novas no banco existente, sem perder dados
 async function preparar(d: D1Database) {
   await d.batch(comandosSql(schemaSql).map((c) => d.prepare(c)));
-  // Atualizações (0002, 0003, 0004): o banco de produção já está com elas aplicadas.
+  // Atualizações (0002 a 0005): o banco de produção já está com elas aplicadas.
   // Rodam de novo a cada início só por segurança — e uma falha aqui NUNCA pode derrubar o sistema.
-  for (const c of [...comandosSql(migracao0002), ...comandosSql(migracao0003), ...comandosSql(migracao0004)]) {
+  for (const c of [...comandosSql(migracao0002), ...comandosSql(migracao0003), ...comandosSql(migracao0004), ...comandosSql(migracao0005)]) {
     try {
       await d.prepare(c).run();
     } catch (e) {

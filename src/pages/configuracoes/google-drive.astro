@@ -1,0 +1,77 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { statusDrive, desconectar, urlRetorno } from '../../lib/drive';
+import { espacoUsado, formatarTamanho, LIMITE_BYTES } from '../../lib/fotos';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  if (f.get('acao') === 'desconectar') {
+    await desconectar();
+    return Astro.redirect(`/configuracoes/google-drive?ok=${encodeURIComponent('Google Drive desconectado. As fotos já enviadas continuam no Drive.')}`);
+  }
+}
+
+const st = await statusDrive();
+const usado = await espacoUsado();
+const retorno = urlRetorno(Astro.url.origin);
+const ok = Astro.url.searchParams.get('ok');
+const erro = Astro.url.searchParams.get('erro');
+---
+<Layout
+  titulo="Google Drive"
+  descricao="Conexão com o Google Drive para guardar as fotos dos chamados."
+  migalhas={[{ nome: 'Google Drive', url: '/configuracoes/google-drive' }]}
+  noindex
+>
+  <div class="cabecalho">
+    <div>
+      <h1>Google Drive</h1>
+      <p>As fotos dos chamados (prints, fotos do erro, do local da impressora…) ficam guardadas no Google Drive.</p>
+    </div>
+  </div>
+
+  {ok && <p class="alerta ok" role="status">{ok}</p>}
+  {erro && <p class="alerta erro" role="alert">{erro}</p>}
+
+  <section class="cartao max-w-[760px]">
+    <div class="cartao-cab">
+      <h2>Situação</h2>
+      <span class:list={['status', st.conectado ? 'fechado' : 'aberto']}>{st.conectado ? 'Conectado' : 'Não conectado'}</span>
+    </div>
+    <div class="cartao-corpo grid gap-4">
+      {!st.configurado && (
+        <>
+          <p class="m-0">Falta cadastrar a credencial do Google na Cloudflare. No painel do Worker <strong>microbit</strong>, em <em>Configurações › Variáveis e segredos</em>, adicione dois <strong>segredos</strong>:</p>
+          <ul class="m-0 grid gap-1 pl-5">
+            <li><code>GOOGLE_CLIENT_ID</code> — ID do cliente OAuth</li>
+            <li><code>GOOGLE_CLIENT_SECRET</code> — chave secreta do cliente</li>
+          </ul>
+          <p class="m-0">No Google Cloud, use este endereço em <em>URIs de redirecionamento autorizados</em>:</p>
+          <span class="chave"><code>{retorno}</code><button type="button" data-copiar={retorno}>Copiar</button></span>
+        </>
+      )}
+
+      {st.configurado && !st.conectado && (
+        <>
+          <p class="m-0">Clique abaixo e entre com a conta Google onde as fotos devem ficar. O sistema cria a pasta <strong>“Microbit - Fotos dos chamados”</strong> no seu Drive e só consegue mexer nos arquivos que ele mesmo criou.</p>
+          <div><a class="btn btn-primario" href="/google/conectar">Conectar Google Drive</a></div>
+          <small class="muted">Endereço de retorno cadastrado no Google Cloud: <code>{retorno}</code></small>
+        </>
+      )}
+
+      {st.conectado && (
+        <>
+          <dl class="detalhes">
+            <div><dt>Conta Google</dt><dd>{st.conta || '—'}</dd></div>
+            <div><dt>Pasta</dt><dd>{st.pastaId ? <a href={`https://drive.google.com/drive/folders/${st.pastaId}`} target="_blank" rel="noopener">Microbit - Fotos dos chamados ↗</a> : 'Será criada no primeiro envio de foto'}</dd></div>
+            <div><dt>Espaço usado</dt><dd>{formatarTamanho(usado)} de {formatarTamanho(LIMITE_BYTES)} (limite do sistema)</dd></div>
+          </dl>
+          <form method="post" data-confirmar="Desconectar o Google Drive? As fotos já enviadas continuam no Drive, mas não aparecerão no sistema até conectar de novo.">
+            <input type="hidden" name="acao" value="desconectar" />
+            <button class="btn btn-perigo">Desconectar</button>
+          </form>
+        </>
+      )}
+    </div>
+  </section>
+</Layout>

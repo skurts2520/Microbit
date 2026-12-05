@@ -48,7 +48,7 @@ if (Astro.request.method === 'POST') {
 const a = await buscarAtendimento(id);
 if (!a) return new Response(null, { status: 404, statusText: 'Chamado não encontrado' });
 
-const [db, fotos, usado] = await Promise.all([listar(), listarFotos(id), fotosAtivas() ? espacoUsado() : 0]);
+const [db, fotos, comFotos, usado] = await Promise.all([listar(), listarFotos(id), fotosAtivas(), espacoUsado()]);
 const cliente = db.clientes.find((c) => c.id === a.clienteId);
 const tecnico = db.tecnicos.find((t) => t.id === a.tecnicoId);
 const imp = db.impressoras.find((i) => i.id === a.impressoraId);
@@ -159,7 +159,7 @@ const whats = tecnico && aberto ? linkWhatsApp(tecnico.telefone, msgWhats) : '';
           </div>
         )}
       </section>
-      {fotosAtivas() && (
+      {comFotos ? (
         <section class="cartao" id="fotos">
           <div class="cartao-cab">
             <h2>Fotos</h2>
@@ -174,6 +174,8 @@ const whats = tecnico && aberto ? linkWhatsApp(tecnico.telefone, msgWhats) : '';
             </form>
           </div>
         </section>
+      ) : (
+        <p class="alerta m-0">Para anexar fotos aos chamados, conecte o Google Drive em <a href="/configuracoes/google-drive">Configurações › Google Drive</a>.</p>
       )}
     </div>
 
