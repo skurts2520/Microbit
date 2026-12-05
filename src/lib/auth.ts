@@ -20,7 +20,7 @@ const BLOQUEIO_MIN = 15; // …bloqueiam o login por 15 minutos
 export const adminConfigurado = () => !!(getSecret('ADMIN_USER') && getSecret('ADMIN_PASSWORD'));
 
 // Hash fixo usado quando o usuário não existe (o tempo de resposta fica igual)
-let hashFalso: Promise<string> | null = null;
+let hashFalso = ''; // texto já calculado (nunca guardar a promessa entre visitas)
 
 async function bloqueado(chave: string) {
   const r = await um('SELECT falhas, ultima_em FROM tentativas_login WHERE chave = ?', chave);
@@ -60,8 +60,8 @@ export async function autenticar(usuario: string, senha: string, ip: string): Pr
     }
   } else {
     const t = await um("SELECT id, nome, ativo, senha_hash FROM tecnicos WHERE usuario = ? AND usuario <> ''", usuario.toLowerCase());
-    hashFalso ??= hashSenha('senha-inexistente');
-    const ok = await conferirSenha(senha, t?.senha_hash || (await hashFalso));
+    if (!t?.senha_hash && !hashFalso) hashFalso = await hashSenha('senha-inexistente');
+    const ok = await conferirSenha(senha, t?.senha_hash || hashFalso);
     if (t && ok) {
       if (!t.ativo) return 'Seu acesso está desativado. Fale com o administrador.';
       await exec('DELETE FROM tentativas_login WHERE chave = ?', chave);

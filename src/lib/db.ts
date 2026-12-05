@@ -75,7 +75,9 @@ export class ErroValidacao extends Error {}
 
 // ---------- Conexão e criação automática das tabelas ----------
 type Linha = Record<string, any>;
-let pronto: Promise<void> | null = null;
+// Guarda só SE o banco já foi preparado (um booleano), nunca a tarefa em andamento:
+// a Cloudflare não deixa uma visita esperar uma promessa criada por outra visita.
+let preparado = false;
 
 function banco(): D1Database {
   const db = (env as { DB?: D1Database }).DB;
@@ -106,14 +108,15 @@ async function preparar(d: D1Database) {
 
 async function db(): Promise<D1Database> {
   const d = banco();
-  if (!pronto) {
-    pronto = preparar(d).catch((e) => {
-      pronto = null;
+  if (!preparado) {
+    try {
+      await preparar(d);
+      preparado = true;
+    } catch (e) {
       console.error('[banco] falha ao preparar:', String((e as Error)?.message ?? e));
       throw e;
-    });
+    }
   }
-  await pronto;
   return d;
 }
 
