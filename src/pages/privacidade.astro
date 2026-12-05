@@ -1,0 +1,46 @@
+---
+// Política de Privacidade (página pública, sem login). Exigida pelo Google para a conexão com o Google Drive.
+import SEO from '../components/SEO.astro';
+import '../styles/global.css';
+import { EMPRESA } from '../config';
+const atualizado = '5 de dezembro de 2026';
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <SEO titulo="Política de Privacidade" descricao={`Política de Privacidade da central de atendimentos da ${EMPRESA.nome}.`} />
+  </head>
+  <body>
+    <main class="mx-auto grid max-w-[760px] gap-4 px-5 py-10 leading-relaxed">
+      <div class="flex items-center gap-3">
+        <img src="/logo.svg" alt="" width="40" height="40" />
+        <strong class="text-lg">{EMPRESA.nomeCompleto}</strong>
+      </div>
+      <h1>Política de Privacidade</h1>
+      <p class="muted m-0">Última atualização: {atualizado}</p>
+
+      <h2>1. Sobre este sistema</h2>
+      <p class="m-0">A central de atendimentos da {EMPRESA.nome} é um sistema interno, de acesso restrito a administradores e técnicos com login, usado para registrar chamados de assistência técnica em impressoras e equipamentos de informática.</p>
+
+      <h2>2. Dados tratados</h2>
+      <p class="m-0">O sistema guarda dados de clientes (nome, CPF/CNPJ, telefone, e-mail e endereço), dos técnicos (nome, telefone, e-mail e usuário de acesso), dos equipamentos (marca, modelo, número de série) e dos chamados (descrição do problema, serviço realizado e fotos anexadas, como prints de conversas e fotos do equipamento).</p>
+
+      <h2>3. Uso do Google Drive</h2>
+      <p class="m-0">As fotos anexadas aos chamados são guardadas no Google Drive da conta Google autorizada pela própria {EMPRESA.nome}, em uma pasta criada pelo sistema. O sistema solicita apenas a permissão de acessar os arquivos que ele mesmo cria (escopo <code>drive.file</code>) e o e-mail da conta conectada, para exibição na tela de configuração. O sistema não lê, altera nem apaga nenhum outro arquivo do Google Drive. O uso dos dados recebidos das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de uso limitado.</p>
+
+      <h2>4. Compartilhamento</h2>
+      <p class="m-0">Os dados são usados somente para a prestação dos serviços de assistência técnica e não são vendidos nem compartilhados com terceiros. Os dados ficam armazenados na infraestrutura da Cloudflare (sistema e banco de dados) e no Google Drive (fotos).</p>
+
+      <h2>5. Segurança e retenção</h2>
+      <p class="m-0">O acesso exige login e senha. As fotos só são exibidas a usuários autorizados. Os dados são mantidos enquanto forem necessários para o histórico de atendimentos e podem ser excluídos a pedido. A autorização do Google Drive pode ser removida a qualquer momento no sistema ou em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>.</p>
+
+      <h2>6. Contato</h2>
+      <p class="m-0">{EMPRESA.nomeCompleto} — {EMPRESA.endereco.rua}, {EMPRESA.endereco.cidade}/{EMPRESA.endereco.estado} — {EMPRESA.telefoneExibicao}.</p>
+
+      <p class="mt-4"><a href="/login">← Entrar no sistema</a></p>
+    </main>
+  </body>
+</html>

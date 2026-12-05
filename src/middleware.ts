@@ -5,7 +5,7 @@ import { usuarioDaSessao, COOKIE, type Usuario } from './lib/auth';
 //  - sem login → só a tela /login e os arquivos públicos
 //  - técnico   → só a área /tecnico (seus chamados) e /sair
 //  - admin     → todo o sistema
-const PUBLICAS = ['/login', '/robots.txt', '/sitemap.xml', '/favicon.svg', '/logo.svg', '/og-image.png', '/apple-touch-icon.png', '/site.webmanifest'];
+const PUBLICAS = ['/login', '/privacidade', '/robots.txt', '/sitemap.xml', '/favicon.svg', '/logo.svg', '/og-image.png', '/apple-touch-icon.png', '/site.webmanifest'];
 const AREA_TECNICO = (p: string) => p === '/tecnico' || p.startsWith('/tecnico/') || p.startsWith('/fotos/') || p === '/sair';
 
 // Lê a sessão sem nunca derrubar o site: se o banco falhar, tenta mais uma vez
