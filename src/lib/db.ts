@@ -89,11 +89,14 @@ const comandosSql = (sql: string) =>
 // Cria as tabelas e aplica alterações novas no banco existente, sem perder dados
 async function preparar(d: D1Database) {
   await d.batch(comandosSql(schemaSql).map((c) => d.prepare(c)));
+  // Atualizações (0002, 0003): o banco de produção já está com elas aplicadas.
+  // Rodam de novo a cada início só por segurança — e uma falha aqui NUNCA pode derrubar o sistema.
   for (const c of [...comandosSql(migracao0002), ...comandosSql(migracao0003)]) {
     try {
       await d.prepare(c).run();
     } catch (e) {
-      if (!/duplicate column/i.test(String((e as Error)?.message ?? e))) throw e; // coluna já existe
+      const msg = String((e as Error)?.message ?? e);
+      if (!/duplicate column|already exists/i.test(msg)) console.warn('[banco] atualização ignorada:', msg, '| comando:', c.slice(0, 80));
     }
   }
 }
@@ -103,6 +106,7 @@ async function db(): Promise<D1Database> {
   if (!pronto) {
     pronto = preparar(d).catch((e) => {
       pronto = null;
+      console.error('[banco] falha ao preparar:', String((e as Error)?.message ?? e));
       throw e;
     });
   }

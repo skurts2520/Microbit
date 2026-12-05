@@ -15,7 +15,7 @@ async function lerSessao(cookies: Parameters<typeof usuarioDaSessao>[0]): Promis
     try {
       return await usuarioDaSessao(cookies);
     } catch (e) {
-      console.error(`[sessao] falha ao ler sessão (tentativa ${tentativa})`, e);
+      console.error(`[sessao] falha ao ler sessão (tentativa ${tentativa}):`, String((e as Error)?.message ?? e));
       if (tentativa === 1) await new Promise((r) => setTimeout(r, 300));
     }
   }
@@ -57,7 +57,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   try {
     resp = await next();
   } catch (e) {
-    console.error(`[erro] ${ctx.request.method} ${caminho}`, e);
+    console.error(`[erro] ${ctx.request.method} ${caminho}:`, String((e as Error)?.message ?? e), (e as Error)?.stack);
     return paginaErro();
   }
   // Páginas internas: não guardar em cache nem abrir dentro de outros sites
