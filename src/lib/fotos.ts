@@ -22,8 +22,9 @@ export const MAX_FOTOS_POR_ENVIO = 10;
 const MAX_BYTES = 8 * 1024 * 1024; // o navegador já reduz a foto; isto é só um teto de segurança
 const TIPOS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
-// Limite de espaço usado pelas fotos (o Google Drive grátis tem 15 GB, divididos com o Gmail e o Google Fotos)
-export const LIMITE_BYTES = 5 * 1024 ** 3;
+// Limite de espaço usado pelas fotos: 15 GB = tudo o que o Google Drive grátis oferece (o Google não cobra;
+// se o Drive encher antes — o espaço é dividido com o Gmail e o Google Fotos — o sistema avisa que está sem espaço).
+export const LIMITE_BYTES = 15 * 1024 ** 3;
 export const espacoUsado = async () => Number((await um('SELECT COALESCE(SUM(tamanho), 0) AS t FROM fotos'))?.t ?? 0);
 export const formatarTamanho = (b: number) =>
   b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2).replace('.', ',')} GB` : `${Math.max(0, Math.round(b / 1024 ** 2))} MB`;
