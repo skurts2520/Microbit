@@ -1,0 +1,137 @@
+---
+// Campo de fotos (opcional) para colocar dentro de um <form enctype="multipart/form-data">.
+// - "Tirar foto" abre a câmera do celular; "Galeria / print" escolhe arquivos; no computador dá para colar (Ctrl+V) um print.
+// - As fotos são reduzidas no próprio aparelho (máx. 1600 px, JPEG) antes de enviar: ficam com ~200–400 KB.
+import { MAX_FOTOS_POR_ENVIO } from '../lib/fotos';
+
+interface Props {
+  rotulo?: string;
+  ajuda?: string;
+}
+const { rotulo = 'Fotos (opcional)', ajuda = 'Print da conversa do WhatsApp, foto do erro no painel, do local da impressora…' } = Astro.props;
+const uid = `fotos-${Math.random().toString(36).slice(2, 8)}`;
+---
+<div class="campo inteiro" data-seletor-fotos data-max={MAX_FOTOS_POR_ENVIO}>
+  <label for={`${uid}-galeria`}>{rotulo}</label>
+  <div class="fotos-botoes">
+    <label class="btn" for={`${uid}-camera`}>📷 Tirar foto</label>
+    <label class="btn" for={`${uid}-galeria`}>🖼️ Galeria / print</label>
+  </div>
+  <input id={`${uid}-camera`} type="file" accept="image/*" capture="environment" class="sr-only" data-entrada />
+  <input id={`${uid}-galeria`} type="file" accept="image/*" multiple class="sr-only" data-entrada />
+  <input type="file" name="fotos" multiple class="hidden" data-enviar aria-hidden="true" tabindex="-1" />
+  <div class="fotos-grade" data-previa></div>
+  <small><span data-status></span> {ajuda} No computador, você também pode colar um print com Ctrl+V.</small>
+</div>
+
+<script>
+  const LADO_MAX = 1600;
+  const QUALIDADE = 0.82;
+
+  async function carregar(arq: File): Promise<ImageBitmap | HTMLImageElement> {
+    try {
+      return await createImageBitmap(arq, { imageOrientation: 'from-image' });
+    } catch {
+      const url = URL.createObjectURL(arq);
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    }
+  }
+
+  // Reduz e converte para JPEG (já corrige a rotação da foto do celular)
+  async function reduzir(arq: File): Promise<File> {
+    const img = await carregar(arq);
+    const w = 'naturalWidth' in img ? img.naturalWidth : img.width;
+    const h = 'naturalHeight' in img ? img.naturalHeight : img.height;
+    const escala = Math.min(1, LADO_MAX / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * escala);
+    c.height = Math.round(h * escala);
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff'; // print com fundo transparente fica branco
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const blob: Blob | null = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', QUALIDADE));
+    if (!blob) throw new Error('falha ao converter');
+    if (escala === 1 && arq.type === 'image/jpeg' && arq.size <= blob.size) return arq;
+    const nome = (arq.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg';
+    return new File([blob], nome, { type: 'image/jpeg', lastModified: Date.now() });
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-seletor-fotos]').forEach((raiz) => {
+    const max = Number(raiz.dataset.max) || 10;
+    const enviar = raiz.querySelector<HTMLInputElement>('[data-enviar]')!;
+    const previa = raiz.querySelector<HTMLElement>('[data-previa]')!;
+    const status = raiz.querySelector<HTMLElement>('[data-status]')!;
+    const form = raiz.closest('form');
+    let fotos: File[] = [];
+    let pendentes = 0;
+
+    const travar = () => {
+      form?.querySelectorAll<HTMLButtonElement>('button:not([type=button])').forEach((b) => (b.disabled = pendentes > 0));
+      status.textContent = pendentes > 0 ? 'Preparando fotos…' : fotos.length ? `${fotos.length} foto(s) selecionada(s).` : '';
+    };
+
+    const sincronizar = () => {
+      const dt = new DataTransfer();
+      fotos.forEach((f) => dt.items.add(f));
+      enviar.files = dt.files;
+      previa.replaceChildren(
+        ...fotos.map((f, i) => {
+          const item = document.createElement('div');
+          item.className = 'foto-item';
+          const img = document.createElement('img');
+          img.src = URL.createObjectURL(f);
+          img.alt = `Foto ${i + 1}`;
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'foto-remover';
+          x.textContent = '✕';
+          x.title = 'Remover foto';
+          x.addEventListener('click', () => { fotos.splice(i, 1); sincronizar(); });
+          item.append(img, x);
+          return item;
+        }),
+      );
+      travar();
+    };
+
+    const adicionar = async (lista: Iterable<File>) => {
+      const novas = [...lista].filter((f) => f.type.startsWith('image/'));
+      if (!novas.length) return;
+      if (fotos.length + novas.length > max) {
+        alert(`Você pode enviar no máximo ${max} fotos por vez.`);
+        novas.splice(max - fotos.length);
+      }
+      pendentes += novas.length;
+      travar();
+      for (const f of novas) {
+        try {
+          fotos.push(await reduzir(f));
+        } catch {
+          alert(`Não consegui abrir a imagem "${f.name}". Tente tirar a foto de novo ou usar outro formato.`);
+        } finally {
+          pendentes--;
+        }
+      }
+      sincronizar();
+    };
+
+    raiz.querySelectorAll<HTMLInputElement>('[data-entrada]').forEach((inp) =>
+      inp.addEventListener('change', async () => {
+        if (inp.files) await adicionar(inp.files);
+        inp.value = '';
+      }),
+    );
+
+    // Colar print (Ctrl+V) em qualquer lugar da página
+    document.addEventListener('paste', (e) => {
+      const imgs = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+      if (!imgs.length) return;
+      e.preventDefault();
+      adicionar(imgs.map((f, i) => new File([f], f.name || `print-${Date.now()}-${i}.png`, { type: f.type })));
+    });
+  });
+</script>

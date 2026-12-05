@@ -5,6 +5,9 @@ import {
 } from '../../lib/db';
 import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, chaveCurta, linkWhatsApp } from '../../lib/format';
 import { EMPRESA } from '../../config';
+import { listarFotos, salvarFotos, arquivosDoForm, apagarFoto, apagarFotosDoChamado, buscarFoto, fotosAtivas, espacoUsado, formatarTamanho, LIMITE_BYTES } from '../../lib/fotos';
+import SeletorFotos from '../../components/SeletorFotos.astro';
+import GaleriaFotos from '../../components/GaleriaFotos.astro';
 
 const id = Astro.params.id!;
 let erro = '';
@@ -15,6 +18,7 @@ if (Astro.request.method === 'POST') {
   const acao = String(f.get('acao'));
   try {
     if (acao === 'excluir') {
+      await apagarFotosDoChamado(id);
       await excluirAtendimento(id);
       return Astro.redirect(`/?ok=${encodeURIComponent('Chamado excluído.')}`);
     }
@@ -23,6 +27,16 @@ if (Astro.request.method === 'POST') {
     if (acao === 'fechar') { await registrarSolucao(id, f, true); msg = 'Chamado fechado com sucesso.'; }
     if (acao === 'reabrir') { await reabrirAtendimento(id); msg = 'Chamado reaberto.'; }
     if (acao === 'dados') { await atualizarAtendimento(id, f); msg = 'Chamado atualizado.'; }
+    if (acao === 'fotos') {
+      if (!(await buscarAtendimento(id))) throw new ErroValidacao('Chamado não encontrado.');
+      const n = await salvarFotos(id, arquivosDoForm(f), Astro.locals.usuario!, 'abertura');
+      msg = n ? `${n} foto(s) anexada(s).` : 'Nenhuma foto selecionada.';
+    }
+    if (acao === 'apagar-foto') {
+      const foto = await buscarFoto(String(f.get('fotoId') ?? ''));
+      if (foto?.atendimentoId === id) await apagarFoto(foto.id);
+      msg = 'Foto apagada.';
+    }
     return Astro.redirect(`/atendimentos/${id}?ok=${encodeURIComponent(msg)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
@@ -34,7 +48,7 @@ if (Astro.request.method === 'POST') {
 const a = await buscarAtendimento(id);
 if (!a) return new Response(null, { status: 404, statusText: 'Chamado não encontrado' });
 
-const db = await listar();
+const [db, fotos, usado] = await Promise.all([listar(), listarFotos(id), fotosAtivas() ? espacoUsado() : 0]);
 const cliente = db.clientes.find((c) => c.id === a.clienteId);
 const tecnico = db.tecnicos.find((t) => t.id === a.tecnicoId);
 const imp = db.impressoras.find((i) => i.id === a.impressoraId);
@@ -145,6 +159,22 @@ const whats = tecnico && aberto ? linkWhatsApp(tecnico.telefone, msgWhats) : '';
           </div>
         )}
       </section>
+      {fotosAtivas() && (
+        <section class="cartao" id="fotos">
+          <div class="cartao-cab">
+            <h2>Fotos</h2>
+            <span class="muted">{fotos.length ? `${fotos.length} foto(s)` : 'Nenhuma foto'}</span>
+          </div>
+          <div class="cartao-corpo grid gap-4">
+            <GaleriaFotos fotos={fotos} apagaveis={fotos.map((x) => x.id)} />
+            <form method="post" enctype="multipart/form-data" class="grade-form">
+              <SeletorFotos rotulo="Adicionar fotos" />
+              <p class="fotos-status inteiro m-0">Espaço de fotos usado no sistema: {formatarTamanho(usado)} de {formatarTamanho(LIMITE_BYTES)}{usado > LIMITE_BYTES * 0.9 ? ' — quase cheio, apague fotos antigas.' : '.'}</p>
+              <div class="form-acoes"><button class="btn" name="acao" value="fotos">Enviar fotos</button></div>
+            </form>
+          </div>
+        </section>
+      )}
     </div>
 
     <aside class="grid gap-5">

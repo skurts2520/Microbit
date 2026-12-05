@@ -149,6 +149,19 @@
   .busca { @apply flex gap-2; }
   .busca input, .busca select { @apply min-w-0 px-3 py-2 md:min-w-[220px]; }
 
+  /* Fotos dos chamados */
+  .fotos-botoes { @apply flex flex-wrap gap-2; }
+  .fotos-grade { @apply grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2.5; }
+  .foto-item { @apply relative overflow-hidden rounded-[10px] border border-linha bg-fundo; }
+  .foto-item img { @apply block aspect-square w-full object-cover; }
+  .foto-item .foto-remover {
+    @apply absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-full border-0 bg-navy/80 text-sm font-bold text-white hover:bg-urgente;
+  }
+  .foto-legenda { @apply px-2 py-1.5 text-[0.72rem] leading-tight text-tinta-2; }
+  .foto-legenda form { @apply mt-1; }
+  .foto-legenda button { @apply cursor-pointer border-0 bg-transparent p-0 text-[0.72rem] font-semibold text-urgente underline; }
+  .fotos-status { @apply text-[0.8rem] text-tinta-3; }
+
   .vazio { @apply px-5 py-12 text-center text-tinta-3; }
   .vazio strong { @apply mb-1 block text-[1.05rem] text-tinta; }
   .vazio .btn { @apply mt-3.5; }

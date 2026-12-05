@@ -135,6 +135,30 @@ const cadastros = ehTecnico ? [] : [
         const msg = f.dataset.confirmar;
         if (msg && !confirm(msg)) e.preventDefault();
       });
+      // Telefone: formata enquanto digita → (00) 00000-0000 (ou (00) 0000-0000 se for fixo)
+      const mascaraTel = (v: string) => {
+        let n = v.replace(/\D/g, '');
+        if (n.length > 11 && n.startsWith('55')) n = n.slice(2);
+        n = n.slice(0, 11);
+        if (n.length <= 2) return n.length ? `(${n}` : '';
+        if (n.length <= 6) return `(${n.slice(0, 2)}) ${n.slice(2)}`;
+        if (n.length <= 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
+        return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
+      };
+      const aplicarTel = (el: HTMLInputElement) => {
+        const novo = mascaraTel(el.value);
+        if (novo !== el.value) el.value = novo;
+      };
+      document.querySelectorAll<HTMLInputElement>('input[type=tel]').forEach((el) => {
+        el.setAttribute('inputmode', 'numeric');
+        el.setAttribute('maxlength', '15');
+        if (!el.placeholder) el.placeholder = '(00) 00000-0000';
+        aplicarTel(el);
+      });
+      document.addEventListener('input', (e) => {
+        const el = e.target as HTMLInputElement;
+        if (el.matches?.('input[type=tel]')) aplicarTel(el);
+      });
       // Copiar chave PrintWayy / serial
       document.addEventListener('click', async (e) => {
         const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-copiar]');

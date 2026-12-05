@@ -17,6 +17,13 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Fotos dos chamados (Cloudflare R2). Crie o bucket "microbit-fotos" no painel antes do deploy.
+  "r2_buckets": [
+    {
+      "binding": "FOTOS",
+      "bucket_name": "microbit-fotos"
+    }
+  ],
   "observability": {
     "enabled": true
   }

@@ -56,7 +56,7 @@ const contar = (id: string, s: string) => db.atendimentos.filter((a) => a.tecnic
         </div>
         <div class="campo">
           <label for="telefone">Telefone <span class="req">*</span></label>
-          <input id="telefone" name="telefone" type="tel" required maxlength="30" value={v.telefone ?? ''} />
+          <input id="telefone" name="telefone" type="tel" inputmode="numeric" required maxlength="15" placeholder="(00) 00000-0000" value={v.telefone ?? ''} />
         </div>
         <div class="campo">
           <label for="email">E-mail</label>

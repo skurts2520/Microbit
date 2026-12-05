@@ -47,3 +47,15 @@ export function linkWhatsApp(telefone: string, texto: string) {
   if (n.length < 12 || n.length > 13) return '';
   return `https://wa.me/${n}?text=${encodeURIComponent(texto)}`;
 }
+
+// Telefone no padrão (00) 00000-0000 — celular — ou (00) 0000-0000 — fixo.
+// Aceita qualquer forma de digitar: 47999998888, 47 99999-8888, +55 47 99999 8888…
+// Devolve '' se não tiver 10 ou 11 dígitos (DDD + número).
+export function formatarTelefone(v: string) {
+  let n = v.replace(/\D/g, '');
+  if ((n.length === 12 || n.length === 13) && n.startsWith('55')) n = n.slice(2);
+  if (n.length > 11 && n.startsWith('0')) n = n.replace(/^0+/, '');
+  if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
+  if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
+  return '';
+}

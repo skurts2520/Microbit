@@ -1,0 +1,34 @@
+---
+// Miniaturas das fotos de um chamado. Clicar abre a foto inteira numa nova aba.
+import type { Foto } from '../lib/fotos';
+import { dataHora } from '../lib/format';
+
+interface Props {
+  fotos: Foto[];
+  apagaveis?: string[]; // ids das fotos que quem está vendo pode apagar
+}
+const { fotos, apagaveis = [] } = Astro.props;
+const ETAPA: Record<string, string> = { abertura: 'Abertura', servico: 'Serviço' };
+---
+{fotos.length > 0 && (
+  <div class="fotos-grade">
+    {fotos.map((f) => (
+      <figure class="foto-item m-0">
+        <a href={`/fotos/${f.id}`} target="_blank" rel="noopener" title="Abrir foto inteira">
+          <img src={`/fotos/${f.id}`} alt={`Foto do chamado (${ETAPA[f.etapa] ?? f.etapa})`} loading="lazy" decoding="async" />
+        </a>
+        <figcaption class="foto-legenda">
+          <strong>{ETAPA[f.etapa] ?? f.etapa}</strong> · {f.autorNome || (f.autorTipo === 'admin' ? 'Administrador' : 'Técnico')}<br />
+          {dataHora(f.criadoEm)}
+          {apagaveis.includes(f.id) && (
+            <form method="post" data-confirmar="Apagar esta foto?">
+              <input type="hidden" name="acao" value="apagar-foto" />
+              <input type="hidden" name="fotoId" value={f.id} />
+              <button>Apagar</button>
+            </form>
+          )}
+        </figcaption>
+      </figure>
+    ))}
+  </div>
+)}

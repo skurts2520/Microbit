@@ -2,6 +2,9 @@
 import Layout from '../../../layouts/Layout.astro';
 import { buscarAtendimento, buscarCliente, buscarImpressora, relatorioDoTecnico, ErroValidacao } from '../../../lib/db';
 import { dataHora, tempoDecorrido, numeroOS, PRIORIDADE_ROTULO, chaveCurta } from '../../../lib/format';
+import { listarFotos, salvarFotos, arquivosDoForm, apagarFoto, buscarFoto, fotosAtivas } from '../../../lib/fotos';
+import SeletorFotos from '../../../components/SeletorFotos.astro';
+import GaleriaFotos from '../../../components/GaleriaFotos.astro';
 
 const usuario = Astro.locals.usuario!;
 const id = Astro.params.id!;
@@ -12,13 +15,29 @@ if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const acao = String(f.get('acao'));
   try {
-    if (acao === 'fechar') {
-      await relatorioDoTecnico(id, usuario.tecnicoId, f, true);
-      const a = await buscarAtendimento(id);
-      return Astro.redirect(`/tecnico?ok=${encodeURIComponent(`Chamado ${a ? numeroOS(a.numero) : ''} finalizado. Bom trabalho!`)}`);
+    if (acao === 'apagar-foto') {
+      const ch = await buscarAtendimento(id);
+      const foto = await buscarFoto(String(f.get('fotoId') ?? ''));
+      // O técnico só apaga as fotos que ele mesmo enviou, com o chamado ainda aberto
+      if (ch && ch.tecnicoId === usuario.tecnicoId && ch.status === 'aberto' && foto?.atendimentoId === id && foto.tecnicoId === usuario.tecnicoId)
+        await apagarFoto(foto.id);
+      return Astro.redirect(`/tecnico/chamados/${id}?ok=${encodeURIComponent('Foto apagada.')}#fotos`);
     }
-    await relatorioDoTecnico(id, usuario.tecnicoId, f, false);
-    return Astro.redirect(`/tecnico/chamados/${id}?ok=${encodeURIComponent('Andamento salvo.')}`);
+    const fechar = acao === 'fechar';
+    await relatorioDoTecnico(id, usuario.tecnicoId, f, fechar);
+    let aviso = '';
+    try {
+      const n = await salvarFotos(id, arquivosDoForm(f), usuario, 'servico');
+      if (n) aviso = ` ${n} foto(s) anexada(s).`;
+    } catch (e) {
+      aviso = ` Atenção: as fotos não foram salvas (${e instanceof ErroValidacao ? e.message : 'erro ao enviar'}).`;
+      if (!(e instanceof ErroValidacao)) console.error('[fotos] falha ao salvar (técnico):', String((e as Error)?.message ?? e));
+    }
+    if (fechar) {
+      const a = await buscarAtendimento(id);
+      return Astro.redirect(`/tecnico?ok=${encodeURIComponent(`Chamado ${a ? numeroOS(a.numero) : ''} finalizado. Bom trabalho!${aviso}`)}`);
+    }
+    return Astro.redirect(`/tecnico/chamados/${id}?ok=${encodeURIComponent(`Andamento salvo.${aviso}`)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
     erro = e.message;
@@ -30,10 +49,11 @@ const a = await buscarAtendimento(id);
 // Técnico só enxerga os chamados atribuídos a ele
 if (!a || a.tecnicoId !== usuario.tecnicoId) return Astro.redirect('/tecnico');
 
-const [cliente, imp] = await Promise.all([buscarCliente(a.clienteId), a.impressoraId ? buscarImpressora(a.impressoraId) : undefined]);
+const [cliente, imp, fotos] = await Promise.all([buscarCliente(a.clienteId), a.impressoraId ? buscarImpressora(a.impressoraId) : undefined, listarFotos(a.id)]);
 const ok = Astro.url.searchParams.get('ok');
 const aberto = a.status === 'aberto';
 const os = numeroOS(a.numero);
+const minhasFotos = aberto ? fotos.filter((x) => x.tecnicoId === usuario.tecnicoId && x.autorTipo === 'tecnico').map((x) => x.id) : [];
 ---
 <Layout
   titulo={`${os} — ${a.titulo}`}
@@ -64,18 +84,26 @@ const os = numeroOS(a.numero);
         <div class="cartao-corpo"><p class="texto">{a.descricao || 'Sem descrição.'}</p></div>
       </section>
 
+      {fotos.length > 0 && (
+        <section class="cartao" id="fotos">
+          <div class="cartao-cab"><h2>Fotos</h2><span class="muted">{fotos.length} foto(s)</span></div>
+          <div class="cartao-corpo"><GaleriaFotos fotos={fotos} apagaveis={minhasFotos} /></div>
+        </section>
+      )}
+
       <section class="cartao" id="relatorio">
         <div class="cartao-cab">
           <h2>O que foi feito</h2>
           {!aberto && <span class="muted">Finalizado em {dataHora(a.fechadoEm)}</span>}
         </div>
         {aberto ? (
-          <form method="post" class="cartao-corpo grade-form" data-confirmar-fechar>
+          <form method="post" enctype="multipart/form-data" class="cartao-corpo grade-form" data-confirmar-fechar>
             <div class="campo inteiro">
               <label for="solucao">Serviço realizado / solução <span class="req">*</span></label>
               <textarea id="solucao" name="solucao" rows="9" maxlength="4000" placeholder="Diagnóstico, peças trocadas, ajustes feitos, testes realizados, orientações ao cliente…">{solucaoDigitada ?? a.solucao}</textarea>
               <small>“Salvar andamento” guarda o texto sem fechar. “Finalizar chamado” encerra o atendimento.</small>
             </div>
+            {fotosAtivas() && <SeletorFotos ajuda="Foto de onde a impressora está, das peças, do serviço pronto, do contador…" />}
             <div class="form-acoes">
               <button class="btn" name="acao" value="salvar">Salvar andamento</button>
               <button class="btn btn-sucesso" name="acao" value="fechar">✓ Finalizar chamado</button>

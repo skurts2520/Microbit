@@ -6,7 +6,7 @@ import { usuarioDaSessao, COOKIE, type Usuario } from './lib/auth';
 //  - técnico   → só a área /tecnico (seus chamados) e /sair
 //  - admin     → todo o sistema
 const PUBLICAS = ['/login', '/robots.txt', '/sitemap.xml', '/favicon.svg', '/logo.svg', '/og-image.png', '/apple-touch-icon.png', '/site.webmanifest'];
-const AREA_TECNICO = (p: string) => p === '/tecnico' || p.startsWith('/tecnico/') || p === '/sair';
+const AREA_TECNICO = (p: string) => p === '/tecnico' || p.startsWith('/tecnico/') || p.startsWith('/fotos/') || p === '/sair';
 
 // Lê a sessão sem nunca derrubar o site: se o banco falhar, tenta mais uma vez
 // e, se ainda falhar, trata como "não logado" (a pessoa cai na tela de login).
@@ -61,7 +61,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
     return paginaErro();
   }
   // Páginas internas: não guardar em cache nem abrir dentro de outros sites
-  if (usuario || caminho === '/login') {
+  if ((usuario || caminho === '/login') && !caminho.startsWith('/fotos/')) {
     resp.headers.set('Cache-Control', 'no-store');
     resp.headers.set('X-Frame-Options', 'DENY');
     resp.headers.set('Referrer-Policy', 'same-origin');

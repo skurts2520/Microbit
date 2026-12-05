@@ -2,16 +2,27 @@
 import Layout from '../../layouts/Layout.astro';
 import { listar, criarAtendimento, ErroValidacao } from '../../lib/db';
 import { numeroOS } from '../../lib/format';
+import { salvarFotos, arquivosDoForm, fotosAtivas } from '../../lib/fotos';
+import SeletorFotos from '../../components/SeletorFotos.astro';
 
 let erro = '';
 let valores: Record<string, string> = {};
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
-  valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
+  valores = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v)]));
   try {
     const a = await criarAtendimento(f);
-    return Astro.redirect(`/atendimentos/${a.id}?ok=${encodeURIComponent(`Chamado ${numeroOS(a.numero)} aberto com sucesso.`)}`);
+    let msg = `Chamado ${numeroOS(a.numero)} aberto com sucesso.`;
+    try {
+      const n = await salvarFotos(a.id, arquivosDoForm(f), Astro.locals.usuario!, 'abertura');
+      if (n) msg += ` ${n} foto(s) anexada(s).`;
+    } catch (e) {
+      // O chamado já foi aberto: avisa sobre as fotos, mas não perde o chamado
+      msg += ` Atenção: as fotos não foram salvas (${e instanceof ErroValidacao ? e.message : 'erro ao enviar'}).`;
+      if (!(e instanceof ErroValidacao)) console.error('[fotos] falha ao salvar na abertura:', String((e as Error)?.message ?? e));
+    }
+    return Astro.redirect(`/atendimentos/${a.id}?ok=${encodeURIComponent(msg)}`);
   } catch (e) {
     if (!(e instanceof ErroValidacao)) throw e;
     erro = e.message;
@@ -51,7 +62,7 @@ const impressoras = db.impressoras.map((i) => ({
       <div><a class="btn btn-primario" href="/cadastros/clientes">Cadastrar cliente</a></div>
     </div>
   ) : (
-    <form method="post" class="cartao cartao-corpo grade-form max-w-[860px]" id="form-chamado">
+    <form method="post" enctype="multipart/form-data" class="cartao cartao-corpo grade-form max-w-[860px]" id="form-chamado">
       <div class="campo inteiro">
         <label for="serie">Buscar pelo número de série da impressora</label>
         <input id="serie" class="mono" list="lista-series" placeholder="Digite o S/N — o cliente e a impressora são preenchidos automaticamente" autocomplete="off" />
@@ -105,6 +116,8 @@ const impressoras = db.impressoras.map((i) => ({
         </select>
         {tecnicos.length === 0 && <small><a href="/cadastros/tecnicos">+ Cadastrar técnico</a></small>}
       </div>
+
+      {fotosAtivas() && <SeletorFotos />}
 
       <div class="form-acoes">
         <a href="/" class="btn">Cancelar</a>
